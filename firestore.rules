@@ -64,7 +64,8 @@ service cloud.firestore {
           request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 40
-          && request.resource.data.type in ['teacher', 'employee', 'lecturer']));
+          && request.resource.data.type is string
+          && request.resource.data.type.matches('[A-Za-z0-9_-]{1,24}')));
     }
 
     // 문서 ID = 날짜_교직원ID → 같은 날 같은 사람은 한 번만
@@ -74,7 +75,11 @@ service cloud.firestore {
         && request.resource.data.date is string
         && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
         && id == request.resource.data.date + '_' + request.resource.data.staffId
-        && request.resource.data.type in ['teacher', 'employee', 'lecturer']
+        && request.resource.data.type is string
+        && request.resource.data.type.matches('[A-Za-z0-9_-]{1,24}')
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
         && request.resource.data.checkedAt == request.time
         && (isAdmin() || request.resource.data.by == 'kiosk');
       allow update: if isAdmin();

@@ -57,15 +57,16 @@ export function printMonthly({ ym, md, settings, signs }) {
   const title = settings.title || '교직원 급식';
   const [y, m] = ym.split('-');
   const dayHead = md.days.map((d) => `<th class="d${isWeekend(d) ? ' we' : ''}">${Number(d.slice(8))}<br><small>${esc(dateLabel(d).slice(-2, -1))}</small></th>`).join('');
-  const used = TYPE_KEYS.filter((t) => md.rows.some((r) => r.type === t));
+  const used = md.typeKeys.filter((t) => md.rows.some((r) => r.type === t));
   let n = 0;
-  const body = TYPE_KEYS.map((t) => md.rows.filter((r) => r.type === t).map((r) => {
+  const body = md.typeKeys.map((t) => md.rows.filter((r) => r.type === t).map((r) => {
     n += 1;
     const cells = md.days.map((d) => {
       const meal = r.byDate.get(d);
       if (!meal) return '<td class="m"></td>';
       const s = signs[meal.id];
-      return `<td class="m">${okSign(s) ? `<img src="${s}" alt="">` : '○'}</td>`;
+      const n = r.nByDate.get(d);
+      return `<td class="m">${okSign(s) && n === 1 ? `<img src="${s}" alt="">` : n > 1 ? n : '○'}</td>`;
     }).join('');
     return `<tr><td class="c">${n}</td><td class="c">${esc(TYPES[r.type] || r.type)}</td><td class="nm">${esc(r.name)}${r.memo ? `<small>${esc(r.memo)}</small>` : ''}</td>${cells}<td class="c">${r.count}</td><td class="r">${r.amount ? won(r.amount) : ''}</td></tr>`;
   }).join('')).join('');
@@ -73,7 +74,7 @@ export function printMonthly({ ym, md, settings, signs }) {
   const html = `<div class="sheet monthly">
     <div class="p-head">
       <div><h1>${esc(y)}년 ${Number(m)}월 교직원 급식 서명부</h1>
-      <p class="p-sub">${esc(title)}, 1회 단가 ${(used.length ? used : ['teacher']).map((t) => `${TYPES[t]} ${won(priceOf(settings, t))}`).join(', ')}</p></div>
+      <p class="p-sub">${esc(title)}, 1회 단가 ${(used.length ? used : TYPE_KEYS.slice(0, 1)).map((t) => `${TYPES[t] || t} ${won(priceOf(settings, t))}`).join(', ')}</p></div>
       ${approval()}
     </div>
     <table class="p-tbl p-month">
@@ -81,7 +82,7 @@ export function printMonthly({ ym, md, settings, signs }) {
       <tbody>${body || `<tr><td colspan="${md.days.length + 5}" class="c">기록 없음</td></tr>`}</tbody>
       <tfoot><tr><td colspan="3" class="c">날짜별 인원</td>${per}<td class="c">${md.totals.all.count}</td><td class="r">${won(md.totals.all.amount)}</td></tr></tfoot>
     </table>
-    <p class="p-total">${TYPE_KEYS.filter((t) => md.totals[t].count).map((t) => `${TYPES[t]} ${md.totals[t].people}명 ${md.totals[t].count}회 ${won(md.totals[t].amount)}`).concat(`합계 ${won(md.totals.all.amount)}`).join(', ')}</p>
+    <p class="p-total">${md.typeKeys.filter((t) => md.totals[t].count).map((t) => `${TYPES[t] || t} ${md.totals[t].people}명 ${md.totals[t].count}회 ${won(md.totals[t].amount)}`).concat(`합계 ${won(md.totals.all.amount)}`).join(', ')}</p>
   </div>`;
   return run(html, 'landscape');
 }

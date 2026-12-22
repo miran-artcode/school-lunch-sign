@@ -1,6 +1,6 @@
 // 시작점: 저장소 선택, 로그인 상태에 따라 화면 전환
 import { firebaseConfig } from './firebase-config.js';
-import { h, toast, friendlyError, displayId } from './util.js';
+import { h, toast, friendlyError, displayId, applyTypes } from './util.js';
 import { renderKiosk } from './kiosk.js';
 import { renderAdmin } from './admin.js';
 
@@ -21,6 +21,9 @@ async function boot() {
     const { createFirebaseStore } = await import('./store-firebase.js');
     store = createFirebaseStore(firebaseConfig);
   }
+  // 설정이 들어올 때마다 구분(탭) 목록을 먼저 맞춘 뒤 화면에 넘긴다
+  const watchSettings = store.watchSettings.bind(store);
+  store.watchSettings = (cb) => watchSettings((s) => { applyTypes(s); cb(s); });
   store.onAuth((u) => { user = u; route(); });
   window.addEventListener('hashchange', route);
 }
@@ -34,7 +37,13 @@ function mount(fn) {
   cleanup = fn(host) || null;
 }
 
-const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
+// /kiosk 주소는 관리자 계정이어도 체크 화면을 연다(급식실에 둘 화면)
+const KIOSK_PATH = /^\/kiosk\/?$/;
+const isKioskPage = () => KIOSK_PATH.test(location.pathname) || location.hash === '#kiosk';
+const go = (hash, path) => {
+  if (path && location.pathname !== path) { location.assign(path + hash); return; }
+  if (location.hash === hash) route(); else location.hash = hash;
+};
 
 async function route() {
   if (!user) {
@@ -43,9 +52,9 @@ async function route() {
     try { done = await store.isSetupDone(); } catch { /* 연결이 없으면 로그인 화면 */ }
     return mount(done ? loginView : setupView);
   }
-  if (!user.role) return mount(unregisteredView);
+  if (!user.role) return mount(user.error && isNetError(user.error) ? waitNetView : unregisteredView);
   const ctx = { store, user, go, demo: DEMO };
-  if (user.role === 'admin' && location.hash !== '#kiosk') return mount((el) => renderAdmin(el, ctx));
+  if (user.role === 'admin' && !isKioskPage()) return mount((el) => renderAdmin(el, ctx));
   return mount((el) => renderKiosk(el, ctx));
 }
 
@@ -123,6 +132,22 @@ function setupView(el) {
   email.focus();
 }
 
+const isNetError = (e) => /network|unavailable|offline|timeout|deadline|fetch/i.test(String((e && (e.code || e.message)) || e));
+
+/** 연결되면 저절로 다시 연다. 와이파이는 잡혔는데 인터넷이 안 되는 경우도 있어 30초마다도 시도한다 */
+function retryWhenOnline() {
+  const retry = () => { if (navigator.onLine) location.reload(); };
+  window.addEventListener('online', retry);
+  const t = setInterval(retry, 30000);
+  return () => { window.removeEventListener('online', retry); clearInterval(t); };
+}
+
+function waitNetView(el) {
+  el.append(shell('인터넷 연결을 기다리는 중', '연결되면 저절로 다시 열립니다. 태블릿의 와이파이를 확인해 주세요.',
+    h('div.auth-form', h('button.btn.primary.block', { onclick: () => location.reload() }, '다시 시도'))));
+  return retryWhenOnline();
+}
+
 function unregisteredView(el) {
   el.append(shell('등록되지 않은 계정', null,
     h('p.auth-lead', `${displayId(user.email)} 계정은 아직 급식 확인 앱에 등록되지 않았습니다. 관리자에게 등록을 요청하세요.`),
@@ -146,5 +171,15 @@ function demoBar() {
 }
 
 boot().catch((e) => {
-  root.replaceChildren(h('main.auth', h('div.auth-card', h('h1', '앱을 열지 못했습니다'), h('p.auth-lead', String(e && e.message || e)))));
+  console.warn(e);
+  root.replaceChildren(h('main.auth', h('div.auth-card',
+    h('h1', '앱을 열지 못했습니다'),
+    h('p.auth-lead', '인터넷이 연결되면 저절로 다시 엽니다. 계속 이 화면이면 다시 시도를 눌러 주세요.'),
+    h('div.auth-form', h('button.btn.primary.block', { onclick: () => location.reload() }, '다시 시도')))));
+  retryWhenOnline();
 });
+
+// 오프라인에서도 화면이 열리도록 앱 파일을 기기에 보관한다(sw.js)
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('/sw.js').catch(() => { /* 지원 안 하는 환경이면 그냥 둔다 */ });
+}

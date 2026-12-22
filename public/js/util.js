@@ -4,13 +4,84 @@ const TZ = 'Asia/Seoul';
 const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 const timeFmt = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 
-export const TYPES = { teacher: '교사', employee: '직원', lecturer: '강사' };
-export const TYPE_KEYS = ['teacher', 'employee', 'lecturer'];
+// ── 구분(체크 화면의 탭) ──
+// 관리자가 설정에서 이름, 순서, 색, 단가를 바꾼다(settings.types).
+// 아래 TYPES, TYPE_KEYS, TYPE_INFO는 설정이 바뀔 때 applyTypes가 그 자리에서 고쳐 쓴다.
+export const TYPE_COLORS = [
+  { key: 'navy', label: '남색', c: '#27477A', t: '#E6ECF5' },
+  { key: 'umber', label: '갈색', c: '#85561A', t: '#F4ECDD' },
+  { key: 'green', label: '녹색', c: '#2C6A4E', t: '#E3F0E9' },
+  { key: 'plum', label: '자주', c: '#6A3B6C', t: '#F1E8F1' },
+  { key: 'teal', label: '청록', c: '#1D5E6A', t: '#E1EFF1' },
+  { key: 'slate', label: '회색', c: '#4B5563', t: '#ECEEF1' },
+];
+export const DEFAULT_TYPES = [
+  { id: 'teacher', label: '교사', color: 'navy' },
+  { id: 'employee', label: '직원', color: 'umber' },
+  { id: 'lecturer', label: '강사', color: 'green' },
+  { id: 'guest', label: '외부인', color: 'plum', walkIn: true },
+];
+const TYPE_ID = /^[A-Za-z0-9_-]{1,24}$/;
+
+export const TYPES = {}; // id → 이름(지운 구분 포함: 지난 기록 표시용)
+export const TYPE_KEYS = []; // 지금 쓰는 구분 id, 탭 순서대로
+export const TYPE_INFO = {}; // id → { id, label, color, price, walkIn, removed }
+
+/** 설정의 구분 목록을 고르게 만든다. 예전 설정(priceTeacher 등)도 받는다. */
+export function normalizeTypes(settings = {}) {
+  let list = Array.isArray(settings.types) ? settings.types.filter((t) => t && TYPE_ID.test(String(t.id))) : [];
+  if (!list.length) {
+    const legacy = { teacher: settings.priceTeacher, employee: settings.priceEmployee, lecturer: settings.priceLecturer };
+    list = DEFAULT_TYPES.map((t) => ({ ...t, price: t.id === 'teacher' ? Number(legacy.teacher) || 0 : legacy[t.id] }));
+  }
+  const out = list.map((t) => ({
+    id: String(t.id),
+    label: String(t.label || t.id).slice(0, 12),
+    color: TYPE_COLORS.some((c) => c.key === t.color) ? t.color : 'slate',
+    price: t.price === '' || t.price == null ? null : Number(t.price) || 0,
+    walkIn: !!t.walkIn,
+    removed: !!t.removed,
+  }));
+  if (!out.some((t) => !t.removed)) out.unshift({ ...DEFAULT_TYPES[0], price: 0, walkIn: false, removed: false });
+  return out;
+}
+
+export function colorOf(key) {
+  return TYPE_COLORS.find((c) => c.key === key) || TYPE_COLORS[TYPE_COLORS.length - 1];
+}
+
+let typeStyle = null;
+/** 설정이 바뀔 때 부른다: 구분 목록과 탭 색을 새로 맞춘다 */
+export function applyTypes(settings) {
+  const list = normalizeTypes(settings || {});
+  for (const k of Object.keys(TYPES)) delete TYPES[k];
+  for (const k of Object.keys(TYPE_INFO)) delete TYPE_INFO[k];
+  TYPE_KEYS.length = 0;
+  for (const t of list) {
+    TYPES[t.id] = t.label;
+    TYPE_INFO[t.id] = t;
+    if (!t.removed) TYPE_KEYS.push(t.id);
+  }
+  if (typeof document === 'undefined') return;
+  if (!typeStyle) { typeStyle = document.createElement('style'); document.head.append(typeStyle); }
+  typeStyle.textContent = list.map((t) => {
+    const c = colorOf(t.color);
+    return `[data-type="${t.id}"] { --tc: ${c.c}; --tt: ${c.t}; }\n.kiosk[data-tab="${t.id}"] { --c: ${c.c}; --t: ${c.t}; }`;
+  }).join('\n');
+}
+applyTypes({});
+
+/** 명단 없이 이름을 적어 기록한 사람(외부인 등)의 ID */
+export const isWalkInId = (id) => String(id).startsWith('w-');
+export const newWalkInId = () => 'w-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/** '선생님' 또는 '님' */
+export const honorOf = (type) => (TYPE_INFO[type] && TYPE_INFO[type].walkIn ? '님' : '선생님');
 
 /** 구분별 인원 문구: '교사 3명, 강사 2명'. 0명인 구분은 뺀다. */
 export function typeCountText(list) {
-  return TYPE_KEYS.map((t) => [t, list.filter((x) => x.type === t).length])
-    .filter(([, n]) => n).map(([t, n]) => `${TYPES[t]} ${n}명`).join(', ');
+  const keys = [...TYPE_KEYS, ...new Set(list.map((x) => x.type).filter((t) => !TYPE_KEYS.includes(t)))];
+  return keys.map((t) => [t, list.filter((x) => x.type === t).length])
+    .filter(([, n]) => n).map(([t, n]) => `${TYPES[t] || t} ${n}명`).join(', ');
 }
 export const CANCEL_MINUTES = 5;
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];

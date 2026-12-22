@@ -1,5 +1,5 @@
 // 엑셀(.xlsx) 내려받기. SheetJS는 누를 때만 불러온다.
-import { TYPES, TYPE_KEYS, timeStr, dateLabel } from './util.js';
+import { TYPES, timeStr, dateLabel } from './util.js';
 import { priceOf } from './month.js';
 
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
@@ -12,7 +12,7 @@ export async function downloadMonthXlsx(ym, md, meals, settings) {
   const head = ['구분', '이름', '비고', ...md.days.map((d) => `${Number(d.slice(8))}일(${dateLabel(d).slice(-2, -1)})`), '횟수', '단가', '금액'];
   const rows = md.rows.map((r) => [
     TYPES[r.type] || r.type, r.name, r.memo + (r.inactive ? (r.memo ? ', ' : '') + '비활성' : ''),
-    ...md.days.map((d) => (r.byDate.has(d) ? 'O' : '')),
+    ...md.days.map((d) => (r.byDate.has(d) ? (r.nByDate.get(d) > 1 ? r.nByDate.get(d) : 'O') : '')),
     r.count, priceOf(settings, r.type), r.amount,
   ]);
   const perDay = ['', '날짜별 인원', '', ...md.days.map((d) => md.perDay.get(d) || 0), md.totals.all.count, '', md.totals.all.amount];
@@ -23,7 +23,7 @@ export async function downloadMonthXlsx(ym, md, meals, settings) {
     ...rows,
     perDay,
     [],
-    ...TYPE_KEYS.filter((t) => md.totals[t].count).map((t) => [TYPES[t], `${md.totals[t].people}명`, `${md.totals[t].count}회`, md.totals[t].amount]),
+    ...md.typeKeys.filter((t) => md.totals[t].count).map((t) => [TYPES[t] || t, `${md.totals[t].people}명`, `${md.totals[t].count}회`, md.totals[t].amount]),
     ['합계', `${md.totals.all.people}명`, `${md.totals.all.count}회`, md.totals.all.amount],
   ]);
   sheet1['!cols'] = [{ wch: 6 }, { wch: 10 }, { wch: 10 }, ...md.days.map(() => ({ wch: 6 })), { wch: 6 }, { wch: 8 }, { wch: 10 }];

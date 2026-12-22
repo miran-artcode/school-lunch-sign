@@ -1,9 +1,10 @@
 // 관리 화면: 오늘 현황, 명단, 월별 집계, 설정
 import {
-  h, put, todayStr, timeStr, dateLabel, monthStr, shiftMonth, shiftDate, TYPES, TYPE_KEYS, typeCountText, byName,
+  h, put, todayStr, timeStr, dateLabel, monthStr, shiftMonth, shiftDate, TYPES, TYPE_KEYS, TYPE_INFO, TYPE_COLORS,
+  typeCountText, normalizeTypes, colorOf, newWalkInId, byName,
   toast, confirmBox, openModal, friendlyError, won, displayId, isWeekend,
 } from './util.js';
-import { buildMonth, priceOf, PRICE_FIELD } from './month.js';
+import { buildMonth, priceOf } from './month.js';
 import { printDaily, printMonthly } from './print.js';
 import { downloadMonthXlsx } from './export.js';
 
@@ -74,8 +75,51 @@ function sectionHead(title, ...actions) {
   return h('div.a-sec-head', h('h2', title), h('div.a-sec-actions', ...actions));
 }
 
+function typeOptions(value) {
+  const keys = TYPE_KEYS.includes(value) || !value ? TYPE_KEYS : [...TYPE_KEYS, value];
+  return keys.map((t) => h('option', { value: t, selected: t === value }, TYPES[t] || t));
+}
 function typeSelect(value, onchange) {
-  return h('select', { onchange }, TYPE_KEYS.map((t) => h('option', { value: t, selected: t === value }, TYPES[t])));
+  return h('select', { onchange, 'aria-label': '구분' }, typeOptions(value));
+}
+
+/** 엑셀 둘째 칸 글자로 구분을 짐작한다 */
+function guessType(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  const exact = TYPE_KEYS.find((k) => TYPES[k] === t);
+  if (exact) return exact;
+  const part = TYPE_KEYS.find((k) => t.includes(TYPES[k]));
+  if (part) return part;
+  if (TYPE_KEYS.includes('employee') && /직원|행정|주무관|공무직|조리/.test(t)) return 'employee';
+  if (TYPE_KEYS.includes('teacher') && /교사|교원|선생/.test(t)) return 'teacher';
+  return null;
+}
+
+/** 명단에 없는 사람(외부인 등)을 이름을 적어 기록한다 */
+function openWalkInAdd(store, date) {
+  const walkTypes = TYPE_KEYS.filter((t) => TYPE_INFO[t].walkIn);
+  let type = walkTypes[0] || TYPE_KEYS[0];
+  const nameIn = h('input', { type: 'text', maxlength: 20, required: true, 'aria-label': '이름' });
+  const memoIn = h('input', { type: 'text', maxlength: 30, placeholder: '예: 학부모, 실습생, 업체', 'aria-label': '소속이나 용무' });
+  const close = openModal(h('form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      const name = nameIn.value.trim();
+      if (!name) return;
+      const { done } = store.checkIn({ date, staff: { id: newWalkInId(), name, memo: memoIn.value.trim(), type }, by: 'admin' });
+      try { await done; toast(`${name} 기록을 추가했습니다.`, 'ok'); close(); } catch (ex) { toast(friendlyError(ex), 'error'); }
+    },
+  },
+  h('h2', '명단에 없는 사람 추가'),
+  h('p.modal-body', `${dateLabel(date, true)} 식사로 기록합니다. 1일 식권을 산 외부인처럼 명단에 없는 사람에게 씁니다.`),
+  h('label.field', h('span.field-label', '구분'), typeSelect(type, (e) => { type = e.target.value; })),
+  h('label.field', h('span.field-label', '이름'), nameIn),
+  h('label.field', h('span.field-label', '소속이나 용무 (적지 않아도 됩니다)'), memoIn),
+  h('div.modal-actions',
+    h('button.btn.ghost', { type: 'button', onclick: () => close() }, '닫기'),
+    h('button.btn.primary', { type: 'submit' }, '기록 추가'))));
+  setTimeout(() => nameIn.focus(), 50);
 }
 
 // ── 오늘 현황 ─────────────────────────────────────────
@@ -92,9 +136,7 @@ function sectionToday(el, { store, state }) {
   const ateBox = h('div');
   const restBox = h('div');
   const search = h('input', { type: 'search', placeholder: '이름 찾기', 'aria-label': '이름 찾기', oninput: draw });
-  const filterBtns = h('div.seg', ['all', ...TYPE_KEYS].map((t) => h('button', {
-    dataset: { v: t }, onclick: () => { filter = t; draw(); },
-  }, t === 'all' ? '전체' : TYPES[t])));
+  const filterBtns = h('div.seg');
 
   el.append(
     sectionHead('오늘 현황',
@@ -108,8 +150,10 @@ function sectionToday(el, { store, state }) {
     h('div.a-cols',
       h('section.panel', h('h3', '먹은 사람'), ateBox),
       h('section.panel',
-        h('h3', '아직 체크하지 않은 사람'),
-        h('p.muted.small', '빠뜨린 사람은 추가를 누르면 기록됩니다.'),
+        h('div.panel-head',
+          h('h3', '아직 체크하지 않은 사람'),
+          h('button.btn.small', { onclick: () => openWalkInAdd(store, date) }, '명단에 없는 사람 추가')),
+        h('p.muted.small', '빠뜨린 사람은 추가를 누르면 기록됩니다. 1일 식권을 산 외부인은 명단에 없는 사람 추가로 적습니다.'),
         h('div.panel-tools', filterBtns, search),
         restBox)));
 
@@ -149,7 +193,10 @@ function sectionToday(el, { store, state }) {
             },
           }, '삭제')))))));
 
-    filterBtns.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === filter)));
+    if (filter !== 'all' && !TYPE_KEYS.includes(filter)) filter = 'all';
+    filterBtns.replaceChildren(...['all', ...TYPE_KEYS].map((t) => h('button', {
+      dataset: { v: t }, 'aria-pressed': String(t === filter), onclick: () => { filter = t; draw(); },
+    }, t === 'all' ? '전체' : TYPES[t])));
     const ateIds = new Set(meals.map((m) => m.staffId));
     const q = search.value.trim();
     const rest = state.staff.filter((p) => p.active !== false && !ateIds.has(p.id)
@@ -157,7 +204,7 @@ function sectionToday(el, { store, state }) {
     put(restBox, !state.staffReady ? h('p.muted', '불러오는 중') : rest.length === 0
       ? h('p.empty', q ? '찾는 이름이 없습니다.' : '모두 체크했습니다.')
       : h('ul.rest-list', rest.map((p) => h('li',
-        h('span', p.name, p.memo ? h('span.memo', p.memo) : null, h('span.type-dot', { dataset: { type: p.type } }, TYPES[p.type])),
+        h('span', p.name, p.memo ? h('span.memo', p.memo) : null, h('span.type-dot', { dataset: { type: p.type } }, TYPES[p.type] || p.type)),
         h('button.btn.small', {
           onclick: async (e) => {
             e.currentTarget.disabled = true;
@@ -184,14 +231,13 @@ function sectionToday(el, { store, state }) {
 function sectionStaff(el, { store, state }) {
   let filter = 'active';
   const nameIn = h('input', { type: 'text', placeholder: '이름', required: true, 'aria-label': '이름' });
-  let newType = 'teacher';
+  let newType = TYPE_KEYS[0];
   const typeIn = typeSelect(newType, (e) => { newType = e.target.value; });
   const memoIn = h('input', { type: 'text', placeholder: '비고 (과목 등, 같은 이름 구분용)', 'aria-label': '비고' });
   const search = h('input', { type: 'search', placeholder: '이름 찾기', 'aria-label': '이름 찾기', oninput: draw });
   const countEl = h('p.muted');
   const tableBox = h('div.tbl-wrap');
-  const FILTERS = [['active', '재직 전체'], ...TYPE_KEYS.map((t) => [t, TYPES[t]]), ['inactive', '비활성'], ['all', '모두']];
-  const filterBtns = h('div.seg', FILTERS.map(([v, label]) => h('button', { dataset: { v }, onclick: () => { filter = v; draw(); } }, label)));
+  const filterBtns = h('div.seg');
 
   el.append(
     sectionHead('명단', h('button.btn', { onclick: openPaste }, '엑셀에서 붙여넣기')),
@@ -219,7 +265,13 @@ function sectionStaff(el, { store, state }) {
     tableBox);
 
   function draw() {
-    filterBtns.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === filter)));
+    if (!['active', 'inactive', 'all', ...TYPE_KEYS].includes(filter)) filter = 'active';
+    const FILTERS = [['active', '재직 전체'], ...TYPE_KEYS.map((t) => [t, TYPES[t]]), ['inactive', '비활성'], ['all', '모두']];
+    filterBtns.replaceChildren(...FILTERS.map(([v, label]) => h('button', {
+      dataset: { v }, 'aria-pressed': String(v === filter), onclick: () => { filter = v; draw(); },
+    }, label)));
+    if (!TYPE_KEYS.includes(newType)) newType = TYPE_KEYS[0];
+    typeIn.replaceChildren(...typeOptions(newType));
     const q = search.value.trim();
     const list = state.staff.filter((s) => {
       const active = s.active !== false;
@@ -282,7 +334,7 @@ function sectionStaff(el, { store, state }) {
   }
 
   function openPaste() {
-    let defType = 'teacher';
+    let defType = TYPE_KEYS[0];
     const ta = h('textarea.paste', {
       rows: 10,
       placeholder: '엑셀에서 이름 열(필요하면 구분, 비고 열까지)을 복사해 붙여넣으세요.\n\n김가영\t교사\t국어\n박지현\t강사\n최영호\t직원\t행정실\n이수빈',
@@ -292,7 +344,7 @@ function sectionStaff(el, { store, state }) {
     const addBtn = h('button.btn.primary', { disabled: true, onclick: run }, '추가');
     const close = openModal(h('div',
       h('h2', '엑셀에서 붙여넣기'),
-      h('p.modal-body', '한 줄에 한 사람씩 받습니다. 둘째 칸에 교사, 직원, 강사 가운데 하나를 적으면 그 구분으로, 비어 있으면 아래 기본 구분으로 들어갑니다. 셋째 칸은 비고입니다.'),
+      h('p.modal-body', `한 줄에 한 사람씩 받습니다. 둘째 칸에 ${TYPE_KEYS.map((t) => TYPES[t]).join(', ')} 가운데 하나를 적으면 그 구분으로, 비어 있으면 아래 기본 구분으로 들어갑니다. 셋째 칸은 비고입니다.`),
       ta,
       h('label.inline', '구분이 없을 때 ', typeSelect(defType, (e) => { defType = e.target.value; preview(); })),
       info,
@@ -308,7 +360,7 @@ function sectionStaff(el, { store, state }) {
         const name = cells[0];
         if (!name || /^(이름|성명)$/.test(name)) continue;
         const t = cells[1] || '';
-        const kw = /강사/.test(t) ? 'lecturer' : /직원|행정|주무관|공무직|조리/.test(t) ? 'employee' : /교사|교원|선생/.test(t) ? 'teacher' : null;
+        const kw = guessType(t);
         const type = kw || defType;
         const memo = cells[2] || (kw ? '' : t);
         const k = `${name}|${memo}`;
@@ -391,12 +443,12 @@ function sectionMonth(el, { store, state }) {
     const md = model();
     const s = state.settings;
     put(summary, 
-      ...TYPE_KEYS.map((t) => h('p',
-        h('span.type-dot', { dataset: { type: t } }, TYPES[t]),
+      ...md.typeKeys.filter((t) => TYPE_KEYS.includes(t) || md.totals[t].count).map((t) => h('p',
+        h('span.type-dot', { dataset: { type: t } }, TYPES[t] || t),
         ` ${md.totals[t].people}명, ${md.totals[t].count}회, ${won(md.totals[t].amount)}`,
         h('span.muted', ` (1회 ${won(priceOf(s, t))})`))),
       h('p.total', `합계 ${md.totals.all.count}회, ${won(md.totals.all.amount)}`),
-      !s.priceTeacher ? h('p.muted.small', '단가를 넣으면 금액이 계산됩니다. 설정에서 정하세요.') : null);
+      !TYPE_KEYS.some((t) => priceOf(s, t)) ? h('p.muted.small', '단가를 넣으면 금액이 계산됩니다. 설정의 구분과 단가에서 정하세요.') : null);
 
     if (!md.rows.length) { put(tableBox, h('p.empty', '이 달에는 기록이 없습니다.')); return; }
     const today = todayStr();
@@ -406,17 +458,17 @@ function sectionMonth(el, { store, state }) {
         md.days.map((d) => h('th.day', { class: (d === today ? 'today' : '') + (isWeekend(d) ? ' weekend' : '') },
           String(Number(d.slice(8))), h('small', dateLabel(d).slice(-2, -1)))),
         h('th.num', '횟수'), h('th.num', '금액'))),
-      h('tbody', TYPE_KEYS.flatMap((t) => {
+      h('tbody', md.typeKeys.flatMap((t) => {
         const rows = md.rows.filter((r) => r.type === t);
         if (!rows.length) return [];
         return [
-          h('tr.group', h('th.sticky', { colspan: 1 }, `${TYPES[t]} ${rows.length}명`), h('td', { colspan: md.days.length + 2 })),
+          h('tr.group', h('th.sticky', { colspan: 1 }, `${TYPES[t] || t} ${rows.length}명`), h('td', { colspan: md.days.length + 2 })),
           ...rows.map((r) => h('tr',
             h('th.sticky', r.name, r.memo ? h('span.memo', r.memo) : null, r.inactive ? h('span.memo', '비활성') : null),
             md.days.map((d) => {
               const m = r.byDate.get(d);
               return h('td.mark', { title: m ? `${timeStr(m.checkedAt)} ${m.by === 'admin' ? '관리자 추가' : ''}` : '' },
-                m ? h('span', { class: m.by === 'admin' ? 'by-admin' : '' }, '○') : '');
+                m ? h('span', { class: m.by === 'admin' ? 'by-admin' : '' }, r.nByDate.get(d) > 1 ? String(r.nByDate.get(d)) : '○') : '');
             }),
             h('td.num', String(r.count)),
             h('td.num', won(r.amount)))),
@@ -448,13 +500,10 @@ function sectionMonth(el, { store, state }) {
 
 function sectionSettings(el, { store, state, user }) {
   const titleIn = h('input', { type: 'text' });
-  const priceIns = Object.fromEntries(TYPE_KEYS.map((t) => [t, h('input', {
-    type: 'number', min: 0, step: 10, inputmode: 'numeric', placeholder: t === 'teacher' ? '' : '비우면 교사와 같음',
-  })]));
   const signIn = h('input', { type: 'checkbox' });
   let dirty = false;
   const markDirty = () => { dirty = true; saveBtn.disabled = false; };
-  [titleIn, ...Object.values(priceIns)].forEach((i) => i.addEventListener('input', markDirty));
+  titleIn.addEventListener('input', markDirty);
   signIn.addEventListener('change', markDirty);
   const saveBtn = h('button.btn.primary', {
     disabled: true,
@@ -462,10 +511,6 @@ function sectionSettings(el, { store, state, user }) {
       try {
         await store.saveSettings({
           title: titleIn.value.trim() || '교직원 급식',
-          ...Object.fromEntries(TYPE_KEYS.map((t) => {
-            const v = priceIns[t].value;
-            return [PRICE_FIELD[t], t === 'teacher' ? Number(v) || 0 : v === '' ? null : Number(v) || 0];
-          })),
           signRequired: signIn.checked,
         });
         dirty = false;
@@ -481,19 +526,138 @@ function sectionSettings(el, { store, state, user }) {
   const daysBox = h('div.chips');
   const usersBox = h('div');
 
-  const idIn = h('input', { type: 'text', placeholder: '예: tablet1 또는 이메일', autocapitalize: 'off', spellcheck: false, required: true, 'aria-label': '아이디' });
+  // ── 구분(탭) 편집 ──
+  let draft = [];
+  let typesDirty = false;
+  const typesBox = h('div');
+  const typesSave = h('button.btn.primary', { disabled: true, onclick: saveTypes }, '구분 저장');
+  const typesUndo = h('button.btn.ghost', {
+    disabled: true,
+    onclick: () => { typesDirty = false; resetDraft(); },
+  }, '되돌리기');
+  const markTypes = () => { typesDirty = true; typesSave.disabled = false; typesUndo.disabled = false; };
+
+  function resetDraft() {
+    draft = normalizeTypes(state.settings).map((t) => ({ ...t }));
+    typesSave.disabled = true; typesUndo.disabled = true;
+    drawTypes();
+  }
+
+  function drawTypes() {
+    const live = draft.filter((t) => !t.removed);
+    const first = live[0];
+    const counts = {};
+    for (const s of state.staff) if (s.active !== false) counts[s.type] = (counts[s.type] || 0) + 1;
+    const move = (t, dir) => {
+      const i = live.indexOf(t);
+      const j = i + dir;
+      if (j < 0 || j >= live.length) return;
+      const a = draft.indexOf(live[i]);
+      const b = draft.indexOf(live[j]);
+      [draft[a], draft[b]] = [draft[b], draft[a]];
+      markTypes(); drawTypes();
+    };
+    put(typesBox, h('table.tbl.types-tbl',
+      h('thead', h('tr', h('th', '순서'), h('th', '탭 이름'), h('th', '색'), h('th', '1회 단가(원)'), h('th', '명단 없이 이름 적기'), h('th.num', '재직'), h('th', ''))),
+      h('tbody', live.map((t, i) => {
+        const sw = h('span.swatch', { style: { background: colorOf(t.color).c } });
+        return h('tr',
+          h('td.order',
+            h('button.btn.small.ghost', { type: 'button', disabled: i === 0, 'aria-label': `${t.label} 위로`, onclick: () => move(t, -1) }, '↑'),
+            h('button.btn.small.ghost', { type: 'button', disabled: i === live.length - 1, 'aria-label': `${t.label} 아래로`, onclick: () => move(t, 1) }, '↓')),
+          h('td', h('input.cell', {
+            value: t.label, maxlength: 12, 'aria-label': '탭 이름',
+            oninput: (e) => { t.label = e.target.value.trim(); markTypes(); },
+          })),
+          h('td.color', sw, h('select', {
+            'aria-label': `${t.label} 색`,
+            onchange: (e) => { t.color = e.target.value; sw.style.background = colorOf(t.color).c; markTypes(); },
+          }, TYPE_COLORS.map((c) => h('option', { value: c.key, selected: c.key === t.color }, c.label)))),
+          h('td', h('input.cell.price', {
+            type: 'number', min: 0, step: 10, inputmode: 'numeric', 'aria-label': `${t.label} 1회 단가`,
+            value: t.price == null ? '' : String(t.price),
+            placeholder: t === first ? '0' : `비우면 ${first.label}와 같음`,
+            oninput: (e) => { t.price = e.target.value === '' ? null : Number(e.target.value) || 0; markTypes(); },
+          })),
+          h('td', h('label.check.inline', h('input', {
+            type: 'checkbox', checked: t.walkIn,
+            onchange: (e) => { t.walkIn = e.target.checked; markTypes(); },
+          }), h('span', '이름 적기'))),
+          h('td.num', `${counts[t.id] || 0}명`),
+          h('td.num', h('button.btn.small.ghost', {
+            type: 'button',
+            onclick: async () => {
+              const n = state.staff.filter((s) => s.type === t.id).length;
+              if (n) { toast(`${t.label} 구분에 ${n}명이 있습니다. 명단에서 다른 구분으로 바꾼 뒤 지우세요.`, 'error', 5000); return; }
+              if (live.length <= 1) { toast('구분은 하나 이상 있어야 합니다.', 'error'); return; }
+              const ok = await confirmBox({
+                title: `${t.label} 탭을 지울까요?`,
+                body: '체크 화면에서 이 탭이 사라집니다. 이미 남은 식사 기록은 그대로 집계됩니다. 구분 저장을 눌러야 반영됩니다.',
+                ok: '지우기', danger: true,
+              });
+              if (!ok) return;
+              t.removed = true;
+              markTypes(); drawTypes();
+            },
+          }, '지우기')));
+      }))));
+  }
+
+  function addType() {
+    const used = new Set(draft.filter((t) => !t.removed).map((t) => t.color));
+    const color = (TYPE_COLORS.find((c) => !used.has(c.key)) || TYPE_COLORS[TYPE_COLORS.length - 1]).key;
+    draft.push({ id: 't' + Date.now().toString(36), label: '새 구분', color, price: null, walkIn: false, removed: false });
+    markTypes(); drawTypes();
+    const inputs = typesBox.querySelectorAll('input.cell:not(.price)');
+    const last = inputs[inputs.length - 1];
+    if (last) { last.focus(); last.select(); }
+  }
+
+  async function saveTypes() {
+    const live = draft.filter((t) => !t.removed);
+    if (live.some((t) => !t.label)) { toast('탭 이름이 빈 구분이 있습니다.', 'error'); return; }
+    const labels = live.map((t) => t.label);
+    if (new Set(labels).size !== labels.length) { toast('탭 이름이 겹칩니다. 서로 다르게 지어 주세요.', 'error'); return; }
+    // 저장된 적 없는 구분을 지웠으면 아예 뺀다
+    const saved = new Set(normalizeTypes(state.settings).map((t) => t.id));
+    const types = draft.filter((t) => !t.removed || saved.has(t.id))
+      .map(({ id, label, color, price, walkIn, removed }) => ({ id, label, color, price: price == null ? null : price, walkIn, removed }));
+    typesSave.disabled = true;
+    try {
+      await store.saveSettings({ types });
+      typesDirty = false;
+      toast('구분을 저장했습니다. 체크 화면에 바로 반영됩니다.', 'ok');
+    } catch (e) { toast(friendlyError(e), 'error'); typesSave.disabled = false; }
+  }
+
+  // ── 계정 ──
+  let role = 'admin';
+  const idIn = h('input', { type: 'text', autocapitalize: 'off', spellcheck: false, required: true, 'aria-label': '아이디' });
   const pwIn = h('input', { type: 'password', placeholder: '비밀번호 6자 이상', autocomplete: 'new-password', minlength: 6, 'aria-label': '비밀번호' });
-  let role = 'kiosk';
-  const roleIn = h('select', { onchange: (e) => { role = e.target.value; }, 'aria-label': '역할' },
-    h('option', { value: 'kiosk' }, '체크 태블릿'), h('option', { value: 'admin' }, '관리자'));
+  const createBtn = h('button.btn.primary', { type: 'submit' });
+  const roleSeg = h('div.seg', { role: 'group', 'aria-label': '만들 계정' });
+  function drawRole() {
+    roleSeg.replaceChildren(...[['admin', '관리자'], ['kiosk', '체크 태블릿']].map(([v, label]) => h('button', {
+      type: 'button', 'aria-pressed': String(v === role), onclick: () => { role = v; drawRole(); },
+    }, label)));
+    idIn.placeholder = role === 'admin' ? '아이디 (예: admin2) 또는 이메일' : '아이디 (예: tablet1)';
+    createBtn.textContent = role === 'admin' ? '관리자 추가' : '태블릿 계정 추가';
+  }
+  drawRole();
 
   el.append(
     sectionHead('설정'),
+    h('section.panel',
+      h('div.panel-head',
+        h('h3', '구분(체크 화면의 탭)과 단가'),
+        h('button.btn.small', { onclick: addType }, '구분 추가')),
+      h('p.muted.small', '탭 이름, 순서, 색, 1회 단가를 바꿀 수 있습니다. 단가를 비워 두면 맨 위 구분의 단가를 따릅니다. "이름 적기"를 켠 탭에는 명단에 없는 사람(1일 식권을 산 외부인 등)이 이름을 적고 기록하는 버튼이 생깁니다. 사람마다 구분을 바꾸려면 명단 화면의 구분 칸을 바꾸세요.'),
+      h('div.tbl-wrap', typesBox),
+      h('div.panel-foot', typesUndo, typesSave)),
+
     h('section.panel.form-grid',
-      h('h3', '체크 화면과 단가'),
+      h('h3', '체크 화면'),
       h('label.field', h('span.field-label', '체크 화면 제목'), titleIn),
-      h('div.field-row.prices',
-        TYPE_KEYS.map((t) => h('label.field', h('span.field-label', `${TYPES[t]} 1회 단가(원)`), priceIns[t]))),
       h('label.check', signIn, h('span', '이름을 누른 뒤 화면에 서명 받기'),
         h('span.field-hint', '급식비 정산에 자필 서명이 필요할 때만 켜세요. 행정실에서 전자 서명을 인정하는지 먼저 확인하세요. 서명은 서명부 인쇄에 들어갑니다.')),
       h('div', saveBtn)),
@@ -517,15 +681,19 @@ function sectionSettings(el, { store, state, user }) {
       daysBox),
 
     h('section.panel',
-      h('h3', '계정'),
-      h('p.muted.small', '체크 태블릿 계정은 이름 목록을 보고 체크만 할 수 있습니다. 관리자 계정은 이 관리 화면을 씁니다. 아이디에 @가 없으면 태블릿용 아이디로 만들어지고, 로그인할 때도 아이디만 적으면 됩니다.'),
+      h('h3', '계정 (관리자, 체크 태블릿)'),
+      h('p.muted.small', '관리자는 이 관리 화면을 씁니다. 체크 태블릿은 체크 화면만 열 수 있습니다. 아이디는 이메일이 아니어도 되고, 로그인할 때 그 아이디만 적으면 됩니다.'),
+      roleSeg,
       h('form.add-row', {
         onsubmit: async (e) => {
           e.preventDefault();
-          const id = idIn.value.trim();
+          const id = idIn.value.trim().toLowerCase();
           if (!id) return;
+          if (!id.includes('@') && !/^[a-z0-9][a-z0-9._-]{1,29}$/.test(id)) {
+            toast('아이디는 영문 소문자, 숫자, 점(.), 밑줄(_), 하이픈(-)으로 2~30자를 쓰세요.', 'error', 5000); return;
+          }
           if (pwIn.value && pwIn.value.length < 6) { toast('비밀번호는 6자 이상이어야 합니다.', 'error'); return; }
-          if (!pwIn.value && !id.includes('@')) { toast('태블릿 아이디는 비밀번호가 필요합니다.', 'error'); return; }
+          if (!pwIn.value && !id.includes('@')) { toast('아이디로 만드는 계정은 비밀번호가 필요합니다.', 'error'); return; }
           try {
             const r = await store.addUser(id, pwIn.value, role);
             toast(r.existed ? `${displayId(r.email)}는 이미 있는 로그인이라 권한만 주었습니다. 원래 비밀번호로 로그인합니다.` : `${displayId(r.email)} 계정을 만들었습니다.`, 'ok', 5000);
@@ -533,14 +701,14 @@ function sectionSettings(el, { store, state, user }) {
             loadUsers();
           } catch (ex) { toast(friendlyError(ex), 'error', 5000); }
         },
-      }, idIn, pwIn, roleIn, h('button.btn.primary', { type: 'submit' }, '계정 만들기')),
-      h('p.muted.small', '이미 다른 곳에서 쓰는 이메일 계정에 관리자 권한만 주려면 비밀번호 칸을 비워 두세요.'),
+      }, idIn, pwIn, createBtn),
+      h('p.muted.small', '아이디로 만든 계정은 비밀번호 재설정 메일을 받을 수 없습니다. 비밀번호를 잊으면 권한을 빼고 새 아이디로 다시 만드세요. 이미 이 앱에 로그인해 본 이메일 계정에 권한만 주려면 비밀번호 칸을 비워 두세요.'),
       usersBox),
 
     h('section.panel',
       h('h3', '태블릿 준비'),
       h('ol.steps',
-        h('li', '급식실 태블릿의 브라우저(크롬, 사파리)에서 이 앱 주소를 엽니다.'),
+        h('li', '급식실 태블릿의 브라우저(크롬, 사파리)에서 ', h('strong', `${location.host}/kiosk`), ' 주소를 엽니다.'),
         h('li', '위에서 만든 체크 태블릿 아이디로 로그인합니다. 한 번 로그인하면 계속 유지됩니다.'),
         h('li', '브라우저 메뉴의 "홈 화면에 추가"를 누르면 앱처럼 전체 화면으로 열립니다.'),
         h('li', '체크 화면 오른쪽 위 메뉴에서 전체 화면을 켤 수 있습니다. 화면이 꺼지지 않게 태블릿 자동 잠금 시간도 늘려 두세요.'))));
@@ -581,12 +749,9 @@ function sectionSettings(el, { store, state, user }) {
     const s = state.settings;
     if (!dirty) {
       titleIn.value = s.title || '';
-      for (const t of TYPE_KEYS) {
-        const v = s[PRICE_FIELD[t]];
-        priceIns[t].value = t === 'teacher' ? (v ? String(v) : '') : v != null && v !== '' ? String(v) : '';
-      }
       signIn.checked = !!s.signRequired;
     }
+    if (!typesDirty) resetDraft(); else drawTypes();
     const days = (s.noMealDays || []).slice().sort();
     const from = todayStr().slice(0, 7);
     const upcoming = days.filter((d) => d >= `${from}-01`);

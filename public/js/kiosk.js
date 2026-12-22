@@ -1,12 +1,14 @@
 // 급식실 입구 태블릿 화면: 이름을 누르면 오늘 식사가 기록된다
 import {
-  h, todayStr, timeStr, dateLabel, TYPES, TYPE_KEYS, CANCEL_MINUTES, CHO_FILTERS, initialOf, byName,
+  h, todayStr, timeStr, dateLabel, TYPES, TYPE_KEYS, TYPE_INFO, CANCEL_MINUTES, CHO_FILTERS, initialOf, byName,
+  isWalkInId, newWalkInId, honorOf,
   toast, confirmBox, openModal, friendlyError,
 } from './util.js';
 import { openSignPad } from './signpad.js';
 
 const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼을 보인다
 const RESULT_MS = 2200;
+const PENDING_NOTICE_MS = 4000;
 
 /** 도장 안 이름: 글자 수에 맞춰 크기를 정한다 */
 function sealName(name) {
@@ -30,28 +32,22 @@ export function renderKiosk(root, { store, user, go }) {
   let skipNoMeal = false;
   let unsubMeals = () => {};
   let wakeLock = null;
+  let pendingSince = 0;
 
   // ── 뼈대 ──
   const titleEl = h('h1.k-title');
   const dateEl = h('p.k-date');
   const clockEl = h('p.k-clock', { 'aria-label': '현재 시각' });
   const netEl = h('p.k-net', { hidden: true });
-  const tabBtns = {};
-  const tabsEl = h('nav.k-tabs', { role: 'tablist', 'aria-label': '구분' },
-    TYPE_KEYS.map((t) => {
-      tabBtns[t] = h('button.k-tab', {
-        role: 'tab', dataset: { type: t },
-        onclick: () => { tab = t; cho = null; localStorage.setItem('kiosk-tab', t); draw(); },
-      });
-      return tabBtns[t];
-    }));
+  const tabsEl = h('nav.k-tabs', { role: 'tablist', 'aria-label': '구분' });
   const choEl = h('div.k-cho', { role: 'toolbar', 'aria-label': '이름 첫 글자' });
   const gridEl = h('div.k-grid');
   const blockEl = h('div.k-block', { hidden: true });
   const view = h('div.kiosk',
     h('header.k-head',
-      h('div.k-head-main', titleEl, dateEl),
-      h('div.k-head-side', clockEl,
+      h('div.k-head-main', titleEl),
+      h('div.k-head-side',
+        h('div.k-now', dateEl, clockEl),
         h('button.k-menu', { 'aria-label': '메뉴', onclick: openMenu }, h('span', '메뉴')))),
     netEl,
     tabsEl,
@@ -68,6 +64,9 @@ export function renderKiosk(root, { store, user, go }) {
     unsubMeals = store.watchMealsByDate(date, (list, hasPending) => {
       meals = new Map(list.map((m) => [m.staffId, m]));
       pending = hasPending;
+      // 올리는 데 잠깐 걸리는 건 알리지 않고, 몇 초 넘게 밀릴 때만 띠를 보인다
+      if (!pending) pendingSince = 0;
+      else if (!pendingSince) { pendingSince = Date.now(); setTimeout(draw, PENDING_NOTICE_MS + 100); }
       draw();
     });
   }
@@ -104,25 +103,29 @@ export function renderKiosk(root, { store, user, go }) {
     dateEl.textContent = dateLabel(date);
 
     const offline = !navigator.onLine;
-    netEl.hidden = !(offline || pending);
+    const waiting = [...meals.values()].filter((m) => m.pending).length;
+    const slow = pending && pendingSince && Date.now() - pendingSince >= PENDING_NOTICE_MS;
+    netEl.hidden = !(offline || slow);
     netEl.textContent = offline
-      ? '인터넷 연결이 끊겼습니다. 체크는 이 태블릿에 보관했다가 연결되면 올립니다.'
-      : '기록을 올리는 중입니다.';
+      ? `인터넷이 끊겼습니다. 체크는 그대로 하시면 됩니다. 기록은 이 태블릿에 보관했다가 연결되면 저절로 올라갑니다.${waiting ? ` (보관 중 ${waiting}건)` : ''}`
+      : waiting
+        ? `인터넷이 느려 기록 ${waiting}건이 아직 올라가지 않았습니다. 이 태블릿에 보관되어 있고 연결되면 저절로 올라갑니다.`
+        : '기록을 올리는 중입니다.';
 
-    // 명단에 없는 구분의 탭은 숨긴다(직원을 따로 체크하지 않는 학교 등)
-    const used = TYPE_KEYS.filter((t) => staff.some((s) => s.type === t));
-    const shownTabs = used.length ? used : ['teacher'];
+    // 명단이 빈 구분의 탭은 숨긴다. 이름을 적어 기록하는 구분(외부인 등)은 늘 보인다.
+    const used = TYPE_KEYS.filter((t) => TYPE_INFO[t].walkIn || staff.some((s) => s.type === t));
+    const shownTabs = used.length ? used : TYPE_KEYS.slice(0, 1);
     const cur = shownTabs.includes(tab) ? tab : shownTabs[0];
+    const walkIn = !!(TYPE_INFO[cur] && TYPE_INFO[cur].walkIn);
     view.dataset.tab = cur;
-    tabsEl.style.setProperty('--tabs', String(shownTabs.length));
-    for (const t of TYPE_KEYS) {
+    tabsEl.replaceChildren(...shownTabs.map((t) => {
       const all = staff.filter((s) => s.type === t);
-      const ate = all.filter((s) => meals.has(s.id)).length;
-      const b = tabBtns[t];
-      b.hidden = !shownTabs.includes(t);
-      b.setAttribute('aria-selected', String(t === cur));
-      b.replaceChildren(h('span.k-tab-name', TYPES[t]), h('span.k-tab-count', `${ate} / ${all.length}`));
-    }
+      const ate = [...meals.values()].filter((m) => m.type === t).length;
+      return h('button.k-tab', {
+        role: 'tab', dataset: { type: t }, 'aria-selected': String(t === cur),
+        onclick: () => { tab = t; cho = null; localStorage.setItem('kiosk-tab', t); draw(); },
+      }, h('span.k-tab-name', TYPES[t]), h('span.k-tab-count', TYPE_INFO[t].walkIn ? `${ate}명` : `${ate} / ${all.length}`));
+    }));
 
     // 급식 없는 날
     const noMeal = (settings.noMealDays || []).includes(date) && !skipNoMeal;
@@ -138,6 +141,10 @@ export function renderKiosk(root, { store, user, go }) {
     }
 
     const list = staff.filter((s) => s.type === cur);
+    // 이름을 적어 기록한 오늘 기록(취소할 수 있게 보여 준다)
+    const walkMeals = [...meals.values()].filter((m) => m.type === cur && isWalkInId(m.staffId))
+      .sort((a, b) => a.checkedAt - b.checkedAt)
+      .map((m) => ({ id: m.staffId, name: m.name, memo: m.memo, type: m.type }));
 
     // 초성
     if (list.length > CHO_THRESHOLD) {
@@ -154,6 +161,14 @@ export function renderKiosk(root, { store, user, go }) {
     }
 
     const shown = cho ? list.filter((s) => initialOf(s.name) === cho) : list;
+    if (walkIn) {
+      gridEl.replaceChildren(
+        h('button.k-name.k-walkin', { onclick: () => openWalkIn(cur) },
+          h('span.k-name-text', '이름 적고 기록'),
+          h('span.k-name-memo', `명단에 없는 ${TYPES[cur]}`)),
+        ...shown.map(nameCell), ...walkMeals.map(nameCell));
+      return;
+    }
     if (!shown.length) {
       gridEl.replaceChildren(h('p.k-empty', list.length
         ? '이 글자로 시작하는 이름이 없습니다.'
@@ -176,6 +191,29 @@ export function renderKiosk(root, { store, user, go }) {
     m ? h('span.k-stamp', { 'aria-hidden': 'true' }, '확인') : null);
   }
 
+  // ── 이름 적고 기록(외부인 등) ──
+  function openWalkIn(type) {
+    if (busy) return;
+    const nameIn = h('input', { type: 'text', maxlength: 20, required: true, autocomplete: 'off', 'aria-label': '이름' });
+    const memoIn = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', placeholder: '예: 학부모, 실습생, 업체', 'aria-label': '소속이나 용무' });
+    const close = openModal(h('form.k-walkin-form', {
+      onsubmit: (e) => {
+        e.preventDefault();
+        const name = nameIn.value.trim();
+        if (!name) return;
+        close();
+        onPick({ id: newWalkInId(), name, memo: memoIn.value.trim(), type, walkIn: true });
+      },
+    },
+    h('h2', `${TYPES[type]} 기록`),
+    h('label.field', h('span.field-label', '이름'), nameIn),
+    h('label.field', h('span.field-label', '소속이나 용무 (적지 않아도 됩니다)'), memoIn),
+    h('div.modal-actions',
+      h('button.btn.ghost', { type: 'button', onclick: () => close() }, '닫기'),
+      h('button.btn.primary', { type: 'submit' }, '기록'))));
+    setTimeout(() => nameIn.focus(), 50);
+  }
+
   // ── 누르기 ──
   async function onPick(s) {
     if (busy) return;
@@ -185,7 +223,7 @@ export function renderKiosk(root, { store, user, go }) {
     try {
       let sign = null;
       if (settings.signRequired) {
-        sign = await openSignPad(`${s.name} 선생님, 서명해 주세요`);
+        sign = await openSignPad(`${s.name} ${honorOf(s.type)}, 서명해 주세요`);
         if (!sign) return;
       }
       const { done } = store.checkIn({ date, staff: s, by: 'kiosk', sign });
@@ -203,14 +241,14 @@ export function renderKiosk(root, { store, user, go }) {
     const close = openModal(
       h('div.k-result', { onclick: (e) => { if (!e.target.closest('button')) close(); } },
         h('div.seal', { 'aria-hidden': 'true' }, sealName(s.name)),
-        h('p.k-result-name', `${s.name} 선생님`),
+        h('p.k-result-name', `${s.name} ${honorOf(s.type)}`),
         h('p.k-result-msg', `${timeStr(new Date())} 기록했습니다`),
         h('button.btn.ghost.k-undo', {
           onclick: async () => {
             close();
             const m = meals.get(s.id);
             if (!m) return;
-            try { await store.cancelMeal(m); toast(`${s.name} 기록을 취소했습니다.`); } catch (e) { toast(friendlyError(e), 'error'); }
+            cancel(s, m);
           },
         }, '잘못 눌렀어요')),
       {
@@ -233,19 +271,29 @@ export function renderKiosk(root, { store, user, go }) {
     const close = openModal(
       h('div.k-result.already',
         h('div.seal.dim', { 'aria-hidden': 'true' }, sealName(s.name)),
-        h('p.k-result-name', `${s.name} 선생님`),
+        h('p.k-result-name', `${s.name} ${honorOf(s.type)}`),
         h('p.k-result-msg', `${timeStr(m.checkedAt)}에 이미 기록했습니다`),
         canCancel
           ? h('button.btn.danger', {
             onclick: async () => {
               close();
-              try { await store.cancelMeal(m); toast(`${s.name} 기록을 취소했습니다.`); } catch (e) { toast(friendlyError(e), 'error'); }
+              cancel(s, m);
             },
           }, '기록 취소')
           : h('p.k-result-note', '취소하려면 관리자에게 알려 주세요.'),
         h('button.btn.ghost', { onclick: () => close() }, '닫기')),
       { onClose: () => clearTimeout(t) });
     t = setTimeout(close, 4000);
+  }
+
+  /** 기록 취소. 인터넷이 끊겨도 화면에서는 바로 지워지고 연결되면 올라가므로 기다리지 않는다 */
+  function cancel(s, m) {
+    // 끊긴 채 취소하고 취소 가능 시간이 지난 뒤 연결되면 서버가 거절한다. 그때는 기록이 되살아나므로 알린다.
+    Promise.resolve().then(() => store.cancelMeal(m))
+      .catch((e) => toast(/permission/.test(String(e && e.code))
+        ? `${s.name} 기록 취소가 늦게 전달되어 서버가 받지 않았습니다. 관리자에게 취소를 부탁하세요.`
+        : `${s.name}: ${friendlyError(e)}`, 'error', 8000));
+    toast(`${s.name} 기록을 취소했습니다.`);
   }
 
   // ── 메뉴 ──
@@ -260,13 +308,16 @@ export function renderKiosk(root, { store, user, go }) {
           try { fs ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch { /* 무시 */ }
         },
       }, fs ? '전체 화면 끄기' : '전체 화면으로 보기') : null,
-      user.role === 'admin' ? h('button.btn.block', { onclick: () => { close(); go(''); } }, '관리 화면으로') : null,
+      user.role === 'admin' ? h('button.btn.block', { onclick: () => { close(); go('', '/'); } }, '관리 화면으로') : null,
       h('button.btn.block.danger', {
         onclick: async () => {
           close();
+          const unsent = pending || !navigator.onLine;
           const ok = await confirmBox({
             title: '로그아웃할까요?',
-            body: '로그아웃하면 이 태블릿에서 다시 로그인해야 체크할 수 있습니다.',
+            body: unsent
+              ? '아직 올라가지 않은 기록이 있을 수 있습니다. 로그아웃하면 같은 아이디로 다시 로그인할 때까지 올라가지 않습니다. 인터넷이 연결되고 위의 노란 띠가 사라진 뒤 로그아웃하세요.'
+              : '로그아웃하면 이 태블릿에서 다시 로그인해야 체크할 수 있습니다.',
             ok: '로그아웃', danger: true,
           });
           if (ok) store.signOut();
