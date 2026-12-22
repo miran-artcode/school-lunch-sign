@@ -82,6 +82,8 @@ export function createDemoStore() {
     signInAs(role) { setUser({ email: role === 'admin' ? 'admin@school.kr' : 'tablet1@kiosk.example.com', role }); },
     async signIn() { throw Object.assign(new Error('demo'), { code: 'demo' }); },
     async signOut() { setUser(null); },
+    /** 체험 모드에는 비밀번호가 없다: 아무 글자나 적으면 통과, 비우면 틀린 것으로 본다 */
+    async verifyPassword(pw) { if (!pw) throw Object.assign(new Error('demo'), { code: 'auth/invalid-credential' }); },
     async resetPassword() {},
     async isSetupDone() { return true; },
     async setupFirstAdmin() {},

@@ -26,6 +26,15 @@
         ]
       },
       {
+        "source": "/admin",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
         "source": "**/*.@(html|js|css|webmanifest)",
         "headers": [
           {
@@ -52,6 +61,10 @@
       {
         "source": "/kiosk",
         "destination": "/index.html"
+      },
+      {
+        "source": "/admin",
+        "destination": "/index.html"
       }
     ],
     "trailingSlash": false,
@@ -59,6 +72,11 @@
       {
         "source": "/kiosk/",
         "destination": "/kiosk",
+        "type": 301
+      },
+      {
+        "source": "/admin/",
+        "destination": "/admin",
         "type": 301
       }
     ]

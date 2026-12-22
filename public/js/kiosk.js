@@ -2,7 +2,7 @@
 import {
   h, todayStr, timeStr, dateLabel, TYPES, TYPE_KEYS, TYPE_INFO, CANCEL_MINUTES, CHO_FILTERS, initialOf, byName,
   isWalkInId, newWalkInId, honorOf,
-  toast, confirmBox, openModal, friendlyError,
+  toast, openModal, friendlyError,
 } from './util.js';
 import { openSignPad } from './signpad.js';
 
@@ -77,7 +77,7 @@ function sealName(name) {
   return h('span.seal-name', { style: { fontSize: size + 'px' } }, chars.map((c) => h('span', c)));
 }
 
-export function renderKiosk(root, { store, user, go }) {
+export function renderKiosk(root, { store }) {
   let staff = [];
   let settings = {};
   let meals = new Map(); // staffId → meal
@@ -408,29 +408,48 @@ export function renderKiosk(root, { store, user, go }) {
     const fs = !!document.fullscreenElement;
     const close = openModal(h('div.k-menu-panel',
       h('h2', '메뉴'),
-      h('p.muted', `로그인: ${user.email.split('@')[0]}`),
       document.fullscreenEnabled ? h('button.btn.block', {
         onclick: async () => {
           close();
           try { fs ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch { /* 무시 */ }
         },
       }, fs ? '전체 화면 끄기' : '전체 화면으로 보기') : null,
-      user.role === 'admin' ? h('button.btn.block', { onclick: () => { close(); go('', '/'); } }, '관리 화면으로') : null,
-      h('button.btn.block.danger', {
-        onclick: async () => {
-          close();
-          const unsent = pending || !navigator.onLine;
-          const ok = await confirmBox({
-            title: '로그아웃할까요?',
-            body: unsent
-              ? '아직 올라가지 않은 기록이 있을 수 있습니다. 로그아웃하면 같은 아이디로 다시 로그인할 때까지 올라가지 않습니다. 인터넷이 연결되고 위의 노란 띠가 사라진 뒤 로그아웃하세요.'
-              : '로그아웃하면 이 태블릿에서 다시 로그인해야 체크할 수 있습니다.',
-            ok: '로그아웃', danger: true,
-          });
-          if (ok) store.signOut();
-        },
-      }, '로그아웃'),
+      // 관리 화면으로 가는 버튼은 두지 않는다: 관리 화면은 주소 끝에 /admin을 붙이고 비밀번호를 넣어야 열린다
+      h('button.btn.block.danger', { onclick: () => { close(); askLogout(); } }, '로그아웃'),
       h('button.btn.ghost.block', { onclick: () => close() }, '닫기')));
+  }
+
+  /** 지나가던 사람이 로그아웃하지 못하게 이 계정 비밀번호를 한 번 더 받는다 */
+  function askLogout() {
+    const unsent = pending || !navigator.onLine;
+    const pw = h('input', { type: 'password', autocomplete: 'off', required: true, 'aria-label': '비밀번호' });
+    const err = h('p.form-error', { role: 'alert' });
+    const btn = h('button.btn.danger', { type: 'submit' }, '로그아웃');
+    const close = openModal(h('form.k-menu-panel', {
+      onsubmit: async (e) => {
+        e.preventDefault();
+        err.textContent = '';
+        btn.disabled = true;
+        try {
+          await store.verifyPassword(pw.value);
+          close();
+          store.signOut();
+        } catch (ex) {
+          err.textContent = friendlyError(ex);
+          btn.disabled = false;
+          pw.value = '';
+          pw.focus();
+        }
+      },
+    },
+    h('h2', '로그아웃'),
+    h('p.muted', unsent
+      ? '아직 올라가지 않은 기록이 있을 수 있습니다. 로그아웃하면 같은 아이디로 다시 로그인할 때까지 올라가지 않습니다. 인터넷이 연결되고 위의 노란 띠가 사라진 뒤 로그아웃하세요.'
+      : '이 태블릿에 로그인한 계정의 비밀번호를 넣어야 로그아웃됩니다. 로그아웃하면 다시 로그인해야 체크할 수 있습니다.'),
+    h('label.field', h('span.field-label', '비밀번호'), pw),
+    err,
+    h('div.modal-actions', h('button.btn.ghost', { type: 'button', onclick: () => close() }, '취소'), btn)));
+    pw.focus();
   }
 
   return () => {
