@@ -2,7 +2,7 @@
 import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {
   getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
-  signOut, sendPasswordResetEmail,
+  signOut, sendPasswordResetEmail, reauthenticateWithCredential, EmailAuthProvider,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
@@ -76,6 +76,12 @@ export function createFirebaseStore(config) {
     },
     signIn: (id, pw) => signInWithEmailAndPassword(auth, toEmail(id), pw),
     signOut: () => signOut(auth),
+    /** 지금 로그인한 계정의 비밀번호가 맞는지 서버에 확인한다(관리 화면 잠금 풀기). 틀리면 오류 */
+    async verifyPassword(pw) {
+      const u = auth.currentUser;
+      if (!u) throw Object.assign(new Error('not signed in'), { code: 'auth/invalid-credential' });
+      await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, pw));
+    },
     resetPassword: (email) => sendPasswordResetEmail(auth, email),
 
     async isSetupDone() {

@@ -37,24 +37,45 @@ function mount(fn) {
   cleanup = fn(host) || null;
 }
 
-// /kiosk 주소는 관리자 계정이어도 체크 화면을 연다(급식실에 둘 화면)
-const KIOSK_PATH = /^\/kiosk\/?$/;
-const isKioskPage = () => KIOSK_PATH.test(location.pathname) || location.hash === '#kiosk';
+// 관리 화면은 주소 끝이 /admin일 때만, 비밀번호를 한 번 더 넣어야 열린다.
+// 그 밖의 주소(/, /kiosk)는 관리자 계정이어도 체크 화면만 연다(급식실 태블릿에서 누가 눌러도 관리 화면으로 못 가게).
+const ADMIN_PATH = /^\/admin\/?$/;
+const isAdminPage = () => ADMIN_PATH.test(location.pathname);
 const go = (hash, path) => {
-  if (path && location.pathname !== path) { location.assign(path + hash); return; }
+  // 다른 주소로 옮길 때는 페이지를 새로 연다: 관리 화면 잠금이 다시 걸린다
+  if (path && location.pathname !== path) { location.assign(path + location.search + hash); return; }
   if (location.hash === hash) route(); else location.hash = hash;
 };
 
+// 잠금 풀림은 메모리에만 둔다(새로 고침하거나 다른 주소로 가면 다시 잠긴다)
+const IDLE_LOCK_MS = 15 * 60 * 1000;
+let unlocked = false;
+let loggingIn = false; // /admin에서 방금 비밀번호로 로그인했으면 또 묻지 않는다
+let idleTimer = null;
+function lockAdmin() { unlocked = false; clearTimeout(idleTimer); route(); }
+function touchAdmin() {
+  if (!unlocked) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(lockAdmin, IDLE_LOCK_MS);
+}
+['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, touchAdmin, { passive: true }));
+
 async function route() {
   if (!user) {
+    unlocked = false;
     if (DEMO) return mount(demoLogin);
     let done = true;
     try { done = await store.isSetupDone(); } catch { /* 연결이 없으면 로그인 화면 */ }
     return mount(done ? loginView : setupView);
   }
+  if (loggingIn) { loggingIn = false; if (isAdminPage()) unlocked = true; }
   if (!user.role) return mount(user.error && isNetError(user.error) ? waitNetView : unregisteredView);
   const ctx = { store, user, go, demo: DEMO };
-  if (user.role === 'admin' && !isKioskPage()) return mount((el) => renderAdmin(el, ctx));
+  if (user.role === 'admin' && isAdminPage()) {
+    if (!unlocked) return mount(adminLockView);
+    touchAdmin();
+    return mount((el) => renderAdmin(el, ctx));
+  }
   return mount((el) => renderKiosk(el, ctx));
 }
 
@@ -83,7 +104,8 @@ function loginView(el) {
       e.preventDefault();
       err.textContent = '';
       btn.disabled = true;
-      try { await store.signIn(id.value, pw.value); } catch (ex) { err.textContent = friendlyError(ex); btn.disabled = false; }
+      loggingIn = true;
+      try { await store.signIn(id.value, pw.value); } catch (ex) { loggingIn = false; err.textContent = friendlyError(ex); btn.disabled = false; }
     },
   },
   field('아이디 또는 이메일', id),
@@ -98,6 +120,35 @@ function loginView(el) {
   }, '비밀번호를 잊었어요'));
   el.append(shell('교직원 급식 확인', '체크용 태블릿은 관리자가 만들어 준 아이디로 한 번만 로그인해 두면 됩니다.', form));
   id.focus();
+}
+
+/** /admin 잠금 화면: 지금 로그인한 관리자 계정의 비밀번호를 서버에 확인한 뒤 관리 화면을 연다 */
+function adminLockView(el) {
+  const pw = h('input', { type: 'password', autocomplete: 'off', required: true });
+  const err = h('p.form-error', { role: 'alert' });
+  const btn = h('button.btn.primary.block', { type: 'submit' }, '관리 화면 열기');
+  const form = h('form.auth-form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      btn.disabled = true;
+      try {
+        await store.verifyPassword(pw.value);
+        unlocked = true;
+        route();
+      } catch (ex) {
+        err.textContent = friendlyError(ex);
+        btn.disabled = false;
+        pw.value = '';
+        pw.focus();
+      }
+    },
+  },
+  field('비밀번호', pw, DEMO ? '체험 모드에서는 아무 글자나 적으면 됩니다.' : null),
+  err, btn,
+  h('button.btn.block', { type: 'button', onclick: () => go('', '/kiosk') }, '체크 화면으로'));
+  el.append(shell('관리 화면', '명단과 설정을 바꾸는 화면입니다. 비밀번호를 넣어 주세요.', form));
+  pw.focus();
 }
 
 function setupView(el) {
@@ -158,8 +209,13 @@ function unregisteredView(el) {
 function demoLogin(el) {
   el.append(shell('교직원 급식 확인 체험', '데이터는 이 브라우저에만 저장됩니다. 예시 명단이 들어 있습니다.',
     h('div.auth-form',
-      h('button.btn.primary.block', { onclick: () => { location.hash = ''; store.signInAs('admin'); } }, '관리자로 시작'),
-      h('button.btn.block', { onclick: () => { location.hash = '#kiosk'; store.signInAs('kiosk'); } }, '체크 태블릿으로 시작'))));
+      h('button.btn.primary.block', { onclick: () => { demoPath('/admin'); unlocked = true; store.signInAs('admin'); } }, '관리자로 시작'),
+      h('button.btn.block', { onclick: () => { demoPath('/kiosk'); store.signInAs('kiosk'); } }, '체크 태블릿으로 시작'))));
+}
+
+/** 체험 모드는 새로 열지 않고 주소만 바꾼다(?demo는 그대로) */
+function demoPath(path) {
+  history.replaceState(null, '', path + location.search);
 }
 
 function demoBar() {

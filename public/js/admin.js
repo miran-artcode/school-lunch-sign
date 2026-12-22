@@ -35,7 +35,7 @@ export function renderAdmin(root, ctx) {
       h('div.a-brand', h('strong', '급식 관리'), titleEl),
       nav,
       h('div.a-head-actions',
-        h('button.btn.primary', { onclick: () => go('#kiosk') }, '체크 화면 열기'),
+        h('button.btn.primary', { onclick: () => go('', '/kiosk') }, '체크 화면 열기'),
         h('button.btn.ghost', {
           title: user.email,
           onclick: async () => { if (await confirmBox({ title: '로그아웃할까요?', ok: '로그아웃' })) store.signOut(); },
@@ -789,7 +789,9 @@ function sectionSettings(el, { store, state, user }) {
         h('li', '급식실 태블릿의 브라우저(크롬, 사파리)에서 ', h('strong', `${location.host}/kiosk`), ' 주소를 엽니다.'),
         h('li', '위에서 만든 체크 태블릿 아이디로 로그인합니다. 한 번 로그인하면 계속 유지됩니다.'),
         h('li', '브라우저 메뉴의 "홈 화면에 추가"를 누르면 앱처럼 전체 화면으로 열립니다.'),
-        h('li', '체크 화면 오른쪽 위 메뉴에서 전체 화면을 켤 수 있습니다. 화면이 꺼지지 않게 태블릿 자동 잠금 시간도 늘려 두세요.'))));
+        h('li', '체크 화면 오른쪽 위 메뉴에서 전체 화면을 켤 수 있습니다. 화면이 꺼지지 않게 태블릿 자동 잠금 시간도 늘려 두세요.'),
+        h('li', '체크 화면에는 관리 화면으로 가는 버튼이 없습니다. 관리 화면은 주소 끝에 ', h('strong', '/admin'), '을 붙여 열고 비밀번호를 한 번 더 넣습니다. 15분 동안 손대지 않으면 다시 잠깁니다.'),
+        h('li', '태블릿 브라우저가 비밀번호를 저장할지 물으면 "저장 안 함"을 누르세요. 저장해 두면 다른 사람이 관리 화면을 열 수 있습니다.'))));
 
   async function addDays(list) {
     const cur = new Set(state.settings.noMealDays || []);
