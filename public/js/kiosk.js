@@ -16,6 +16,58 @@ const IDLE_RESET_MS = 5000; // 기록하고 이만큼 손대지 않으면 초성
 /** 이름 칸 아래 기록 줄의 말: out은 취소, in·live는 확인 */
 const logWord = (k) => (k === 'out' ? '취소' : '확인');
 
+/** 빈칸에 서 있는 밥 캐릭터(장식). 밥알로만 된 몸에 손발, 웃는 얼굴, "맛있게 드세요" 말풍선 */
+const RICE_SVG = `<svg class="rice-svg" viewBox="-4 14 178 156" aria-hidden="true" focusable="false">
+  <ellipse class="rice-shadow" cx="85" cy="160" rx="46" ry="6"/>
+  <g class="rice-feet">
+    <ellipse cx="65" cy="150" rx="14" ry="8.5"/>
+    <ellipse cx="105" cy="150" rx="14" ry="8.5"/>
+  </g>
+  <g class="rice-bob">
+    <path class="rice-body" d="M85 26c-9 0-13 6-19 8-8 2-13 6-16 13-3 6-9 9-12 16-3 7-1 12-4 19-4 9-6 17-4 27 3 22 24 37 55 37s52-15 55-37c2-10 0-18-4-27-3-7-1-12-4-19-3-7-9-10-12-16-3-7-8-11-16-13-6-2-10-8-19-8z"/>
+    <g class="rice-grains">
+      <ellipse cx="66" cy="50" rx="5" ry="2.6" transform="rotate(-30 66 50)"/>
+      <ellipse cx="98" cy="44" rx="5" ry="2.6" transform="rotate(20 98 44)"/>
+      <ellipse cx="82" cy="36" rx="4.6" ry="2.4" transform="rotate(-8 82 36)"/>
+      <ellipse cx="114" cy="62" rx="5" ry="2.6" transform="rotate(50 114 62)"/>
+      <ellipse cx="52" cy="70" rx="5" ry="2.6" transform="rotate(-60 52 70)"/>
+      <ellipse cx="122" cy="88" rx="5" ry="2.6" transform="rotate(80 122 88)"/>
+      <ellipse cx="46" cy="96" rx="5" ry="2.6" transform="rotate(-80 46 96)"/>
+      <ellipse cx="60" cy="130" rx="5" ry="2.6" transform="rotate(30 60 130)"/>
+      <ellipse cx="110" cy="132" rx="5" ry="2.6" transform="rotate(-30 110 132)"/>
+      <ellipse cx="86" cy="140" rx="5" ry="2.6" transform="rotate(5 86 140)"/>
+      <ellipse cx="78" cy="60" rx="4.4" ry="2.3" transform="rotate(35 78 60)"/>
+      <ellipse cx="96" cy="64" rx="4.4" ry="2.3" transform="rotate(-25 96 64)"/>
+    </g>
+    <g class="rice-arm rice-arm-l">
+      <path class="rice-limb" d="M34 110c-8 4-13 9-17 16"/>
+      <circle class="rice-hand" cx="15" cy="129" r="9"/>
+    </g>
+    <g class="rice-arm rice-arm-r">
+      <path class="rice-limb" d="M136 100c8-5 14-12 18-22"/>
+      <circle class="rice-hand" cx="156" cy="74" r="9"/>
+    </g>
+    <g class="rice-face">
+      <ellipse class="rice-cheek" cx="56" cy="106" rx="9" ry="5.5"/>
+      <ellipse class="rice-cheek" cx="114" cy="106" rx="9" ry="5.5"/>
+      <g class="rice-eyes">
+        <ellipse cx="68" cy="92" rx="4.6" ry="6"/>
+        <ellipse cx="102" cy="92" rx="4.6" ry="6"/>
+        <circle class="rice-shine" cx="69.6" cy="89.6" r="1.7"/>
+        <circle class="rice-shine" cx="103.6" cy="89.6" r="1.7"/>
+      </g>
+      <path class="rice-mouth" d="M76 104c2 9 16 9 18 0z"/>
+      <path class="rice-tongue" d="M80 108.5c2-2.6 8-2.6 10 0-2 2-8 2-10 0z"/>
+    </g>
+  </g>
+</svg>`;
+
+function riceMascot() {
+  const fig = h('div.rice-fig');
+  fig.innerHTML = RICE_SVG; // 고정된 그림이라 사용자 입력이 섞이지 않는다
+  return h('div.k-mascot', { 'aria-hidden': 'true' }, fig, h('p.rice-bubble', '맛있게 드세요!'));
+}
+
 /** 도장 안 이름: 글자 수에 맞춰 크기를 정한다 */
 function sealName(name) {
   const chars = [...name.replace(/\s+/g, '')];
@@ -48,7 +100,7 @@ export function renderKiosk(root, { store, user, go }) {
 
   // ── 뼈대 ──
   const titleText = h('span');
-  const titleEl = h('h1.k-title', h('span.k-rice', { 'aria-hidden': 'true' }, '🍚'), titleText);
+  const titleEl = h('h1.k-title', titleText);
   const dateEl = h('p.k-date');
   const clockEl = h('p.k-clock', { 'aria-label': '현재 시각' });
   const netEl = h('p.k-net', { hidden: true });
@@ -56,6 +108,7 @@ export function renderKiosk(root, { store, user, go }) {
   const choEl = h('div.k-cho', { role: 'toolbar', 'aria-label': '이름 첫 글자' });
   const gridEl = h('div.k-grid');
   const blockEl = h('div.k-block', { hidden: true });
+  const mascotEl = riceMascot();
   const view = h('div.kiosk',
     h('header.k-head',
       h('div.k-head-main', titleEl),
@@ -65,7 +118,7 @@ export function renderKiosk(root, { store, user, go }) {
     netEl,
     tabsEl,
     choEl,
-    h('main.k-body', gridEl, blockEl),
+    h('main.k-body', gridEl, blockEl, mascotEl),
     h('footer.k-foot', '이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 그날 안에 이름을 한 번 더 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.'));
   root.append(view);
   // 기록한 뒤 누가 화면을 만지면 처음 상태로 돌아가는 시간을 미룬다
@@ -157,6 +210,7 @@ export function renderKiosk(root, { store, user, go }) {
     const noMeal = (settings.noMealDays || []).includes(date) && !skipNoMeal;
     blockEl.hidden = !noMeal;
     gridEl.hidden = noMeal;
+    mascotEl.hidden = noMeal;
     choEl.hidden = noMeal;
     if (noMeal) {
       blockEl.replaceChildren(
@@ -239,9 +293,8 @@ export function renderKiosk(root, { store, user, go }) {
     s.memo ? h('span.k-name-memo', s.memo) : null,
     log
       ? h('span.k-log', log.map(([k, t]) => h('span.k-log-row', { class: k },
-        k === 'live' ? h('span.k-rice', { 'aria-hidden': 'true' }, '🍚') : null,
         h('span.k-log-time', timeStr(t)), logWord(k))))
-      : m ? h('span.k-name-time', h('span.k-rice', { 'aria-hidden': 'true' }, '🍚'), timeStr(m.checkedAt)) : null,
+      : m ? h('span.k-name-time', timeStr(m.checkedAt)) : null,
     m ? h('span.k-stamp', { 'aria-hidden': 'true', style: ahead }, '확인') : null);
   }
 
