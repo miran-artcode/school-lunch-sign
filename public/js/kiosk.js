@@ -115,9 +115,9 @@ export function renderKiosk(root, { store }) {
   const view = h('div.kiosk',
     h('header.k-head',
       h('div.k-head-main', titleEl),
+      // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
       h('div.k-head-side',
-        h('div.k-now', dateEl, clockEl),
-        h('button.k-menu', { 'aria-label': '메뉴', onclick: openMenu }, h('span', '메뉴')))),
+        h('div.k-now', dateEl, clockEl))),
     netEl,
     tabsEl,
     choEl,
@@ -404,65 +404,6 @@ export function renderKiosk(root, { store }) {
         ? `${s.name} 기록 취소가 늦게 전달되어 서버가 받지 않았습니다. 관리자에게 취소를 부탁하세요.`
         : `${s.name}: ${friendlyError(e)}`, 'error', 8000));
     toast(`${s.name} 기록을 취소했습니다.`);
-  }
-
-  // ── 메뉴 ──
-  function openMenu() {
-    const fs = !!document.fullscreenElement;
-    // 보관 데이터가 크롬 자동 정리에서 빠져 있는지 보여 준다(app.js가 열 때마다 고정을 요청함)
-    const keepEl = h('p.muted');
-    if (navigator.storage && navigator.storage.persist) {
-      navigator.storage.persist().then((ok) => {
-        keepEl.textContent = ok
-          ? '기기 보관: 고정됨. 크롬이 저장 공간 정리로 지우지 않습니다.'
-          : '기기 보관: 고정 안 됨. 크롬 메뉴의 "홈 화면에 추가"로 설치한 뒤 그 아이콘으로 여세요.';
-      }).catch(() => {});
-    }
-    const close = openModal(h('div.k-menu-panel',
-      h('h2', '메뉴'),
-      keepEl,
-      document.fullscreenEnabled ? h('button.btn.block', {
-        onclick: async () => {
-          close();
-          try { fs ? await document.exitFullscreen() : await document.documentElement.requestFullscreen(); } catch { /* 무시 */ }
-        },
-      }, fs ? '전체 화면 끄기' : '전체 화면으로 보기') : null,
-      // 관리 화면으로 가는 버튼은 두지 않는다: 관리 화면은 주소 끝에 /admin을 붙이고 비밀번호를 넣어야 열린다
-      h('button.btn.block.danger', { onclick: () => { close(); askLogout(); } }, '로그아웃'),
-      h('button.btn.ghost.block', { onclick: () => close() }, '닫기')));
-  }
-
-  /** 지나가던 사람이 로그아웃하지 못하게 이 계정 비밀번호를 한 번 더 받는다 */
-  function askLogout() {
-    const unsent = pending || !navigator.onLine;
-    const pw = h('input', { type: 'password', autocomplete: 'off', required: true, 'aria-label': '비밀번호' });
-    const err = h('p.form-error', { role: 'alert' });
-    const btn = h('button.btn.danger', { type: 'submit' }, '로그아웃');
-    const close = openModal(h('form.k-menu-panel', {
-      onsubmit: async (e) => {
-        e.preventDefault();
-        err.textContent = '';
-        btn.disabled = true;
-        try {
-          await store.verifyPassword(pw.value);
-          close();
-          store.signOut();
-        } catch (ex) {
-          err.textContent = friendlyError(ex);
-          btn.disabled = false;
-          pw.value = '';
-          pw.focus();
-        }
-      },
-    },
-    h('h2', '로그아웃'),
-    h('p.muted', unsent
-      ? '아직 올라가지 않은 기록이 있을 수 있습니다. 로그아웃하면 같은 아이디로 다시 로그인할 때까지 올라가지 않습니다. 인터넷이 연결되고 위의 노란 띠가 사라진 뒤 로그아웃하세요.'
-      : '이 태블릿에 로그인한 계정의 비밀번호를 넣어야 로그아웃됩니다. 로그아웃하면 다시 로그인해야 체크할 수 있습니다.'),
-    h('label.field', h('span.field-label', '비밀번호'), pw),
-    err,
-    h('div.modal-actions', h('button.btn.ghost', { type: 'button', onclick: () => close() }, '취소'), btn)));
-    pw.focus();
   }
 
   return () => {
