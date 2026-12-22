@@ -42,7 +42,15 @@ function seed() {
     meals,
     signs: {},
     cancels: [],
-    settings: { title: '교직원 급식 (체험)', priceTeacher: 5500, priceEmployee: null, priceLecturer: null, signRequired: false, noMealDays: [] },
+    settings: {
+      title: '교직원 급식 (체험)', signRequired: false, noMealDays: [],
+      types: [
+        { id: 'teacher', label: '교사', color: 'navy', price: 5500 },
+        { id: 'employee', label: '직원', color: 'umber', price: 5500 },
+        { id: 'lecturer', label: '강사', color: 'green', price: 5500 },
+        { id: 'guest', label: '외부인', color: 'plum', price: 7000, walkIn: true },
+      ],
+    },
     users: [{ email: 'admin@school.kr', role: 'admin' }, { email: 'tablet1@kiosk.example.com', role: 'kiosk' }],
   };
 }
