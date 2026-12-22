@@ -127,8 +127,10 @@ function openWalkInAdd(store, date) {
 function sectionToday(el, { store, state }) {
   let date = todayStr();
   let meals = [];
+  let cancels = [];
   let loaded = false;
   let unsub = () => {};
+  let unsubCancels = () => {};
   let filter = 'all';
 
   const dateInput = h('input', { type: 'date', value: date, onchange: () => { if (dateInput.value) setDate(dateInput.value); } });
@@ -162,7 +164,10 @@ function sectionToday(el, { store, state }) {
     dateInput.value = d;
     loaded = false;
     unsub();
+    unsubCancels();
+    cancels = [];
     unsub = store.watchMealsByDate(date, (list) => { meals = list; loaded = true; draw(); });
+    unsubCancels = store.watchCancelsByDate(date, (list) => { cancels = list; draw(); });
     draw();
   }
 
@@ -172,10 +177,23 @@ function sectionToday(el, { store, state }) {
     put(summary, 
       h('strong', dateLabel(date, true)),
       ` ${meals.length ? typeCountText(meals) + ', ' : ''}모두 ${meals.length}명이 먹었습니다.`,
+      cancels.length ? ` 취소한 기록 ${cancels.length}건.` : '',
       noMeal ? h('span.tag.warn', '급식 없는 날로 설정됨') : null,
       isWeekend(date) ? h('span.tag', '주말') : null);
 
     const sorted = meals.slice().sort((a, b) => a.checkedAt - b.checkedAt);
+    // 확인했다가 취소한 기록(태블릿에서 취소했거나 관리자가 지운 것)
+    const undone = cancels.slice().sort((a, b) => a.cancelledAt - b.cancelledAt);
+    const cancelBox = loaded && undone.length ? h('div.a-cancels',
+      h('h4', `취소한 기록 ${undone.length}건`),
+      h('table.tbl',
+        h('thead', h('tr', h('th', '확인'), h('th', '취소'), h('th', '이름'), h('th', '구분'), h('th', '취소한 곳'))),
+        h('tbody', undone.map((c) => h('tr',
+          h('td.time', timeStr(c.checkedAt)),
+          h('td.time', timeStr(c.cancelledAt)),
+          h('td', c.name, c.memo ? h('span.memo', c.memo) : null),
+          h('td', h('span.type-dot', { dataset: { type: c.type } }, TYPES[c.type] || c.type)),
+          h('td.muted', c.by === 'admin' ? '관리자 삭제' : '태블릿')))))) : null;
     put(ateBox, !loaded ? h('p.muted', '불러오는 중') : sorted.length === 0
       ? h('p.empty', '아직 기록이 없습니다.')
       : h('table.tbl',
@@ -187,11 +205,11 @@ function sectionToday(el, { store, state }) {
           h('td.muted', m.by === 'admin' ? '관리자 추가' : m.signed ? '서명' : '태블릿'),
           h('td.num', h('button.btn.small.ghost', {
             onclick: async () => {
-              const ok = await confirmBox({ title: `${m.name} 기록을 지울까요?`, body: `${dateLabel(date)} ${timeStr(m.checkedAt)} 기록입니다.`, ok: '지우기', danger: true });
+              const ok = await confirmBox({ title: `${m.name} 기록을 지울까요?`, body: `${dateLabel(date)} ${timeStr(m.checkedAt)} 기록입니다. 지운 기록은 취소한 기록에 남습니다.`, ok: '지우기', danger: true });
               if (!ok) return;
-              try { await store.cancelMeal(m); toast('기록을 지웠습니다.'); } catch (e) { toast(friendlyError(e), 'error'); }
+              try { await store.cancelMeal(m, 'admin'); toast('기록을 지웠습니다.'); } catch (e) { toast(friendlyError(e), 'error'); }
             },
-          }, '삭제')))))));
+          }, '삭제')))))), cancelBox);
 
     if (filter !== 'all' && !TYPE_KEYS.includes(filter)) filter = 'all';
     filterBtns.replaceChildren(...['all', ...TYPE_KEYS].map((t) => h('button', {
@@ -219,11 +237,11 @@ function sectionToday(el, { store, state }) {
     if (meals.some((m) => m.signed)) {
       try { signs = await store.getSignsInRange(date, date); } catch (e) { toast(friendlyError(e), 'error'); }
     }
-    printDaily({ date, meals, settings: state.settings, signs });
+    printDaily({ date, meals, cancels, settings: state.settings, signs });
   }
 
   setDate(date);
-  return { update: draw, cleanup: () => unsub() };
+  return { update: draw, cleanup: () => { unsub(); unsubCancels(); } };
 }
 
 // ── 명단 ─────────────────────────────────────────────

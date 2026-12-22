@@ -25,13 +25,20 @@ export function createFirebaseStore(config) {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });
 
+  const toDate = (t) => (t && t.toDate ? t.toDate() : null);
+  /** 서버 시각은 오프라인 기록이면 연결된 시각이 된다. 늦게 올라간 기록만 태블릿이 적은 시각을 쓴다. */
+  const shownTime = (server, tapped) => {
+    const s = toDate(server) || new Date();
+    const t = toDate(tapped);
+    return t && t <= s && s - t > LATE_UPLOAD_MS ? t : s;
+  };
   const mealFrom = (d) => {
     const v = d.data({ serverTimestamps: 'estimate' });
-    // checkedAt은 서버가 받은 시각이라 오프라인 기록은 연결된 시각이 된다. 늦게 올라간 기록만 태블릿이 적은 시각을 쓴다.
-    const server = v.checkedAt ? v.checkedAt.toDate() : new Date();
-    const tapped = v.tappedAt && v.tappedAt.toDate ? v.tappedAt.toDate() : null;
-    const late = tapped && tapped <= server && server - tapped > LATE_UPLOAD_MS;
-    return { id: d.id, ...v, checkedAt: late ? tapped : server, pending: d.metadata.hasPendingWrites };
+    return { id: d.id, ...v, checkedAt: shownTime(v.checkedAt, v.tappedAt), pending: d.metadata.hasPendingWrites };
+  };
+  const cancelFrom = (d) => {
+    const v = d.data({ serverTimestamps: 'estimate' });
+    return { id: d.id, ...v, checkedAt: toDate(v.checkedAt), cancelledAt: shownTime(v.cancelledAt, v.tappedAt) };
   };
 
   let authCb = () => {};
@@ -179,11 +186,24 @@ export function createFirebaseStore(config) {
       if (sign) b.set(doc(db, 'signs', id), { date, data: sign });
       return { id, done: b.commit() };
     },
-    cancelMeal(meal) {
+    /**
+     * 기록 취소: 식사 기록을 지우고, 언제 확인했다가 언제 취소했는지를 cancels에 남긴다(같은 묶음).
+     * 서버가 취소를 거절하면 취소 기록도 함께 되돌아간다.
+     */
+    cancelMeal(meal, by = 'kiosk') {
       const b = writeBatch(db);
       b.delete(doc(db, 'meals', meal.id));
       if (meal.signed) b.delete(doc(db, 'signs', meal.id));
+      b.set(doc(collection(db, 'cancels')), {
+        date: meal.date, staffId: meal.staffId, mealId: meal.id,
+        name: meal.name, type: meal.type, memo: meal.memo || '',
+        checkedAt: meal.checkedAt, cancelledAt: serverTimestamp(), tappedAt: new Date(), by,
+      });
       return b.commit();
+    },
+    watchCancelsByDate(date, cb) {
+      const q = query(collection(db, 'cancels'), where('date', '==', date));
+      return onSnapshot(q, (s) => cb(s.docs.map(cancelFrom)), quiet('cancels'));
     },
   };
 }

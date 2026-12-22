@@ -41,6 +41,7 @@ function seed() {
     staff,
     meals,
     signs: {},
+    cancels: [],
     settings: { title: '교직원 급식 (체험)', priceTeacher: 5500, priceEmployee: null, priceLecturer: null, signRequired: false, noMealDays: [] },
     users: [{ email: 'admin@school.kr', role: 'admin' }, { email: 'tablet1@kiosk.example.com', role: 'kiosk' }],
   };
@@ -50,6 +51,7 @@ export function createDemoStore() {
   let data;
   try { data = JSON.parse(localStorage.getItem(KEY)); } catch { data = null; }
   if (!data) data = seed();
+  if (!Array.isArray(data.cancels)) data.cancels = [];
   const subs = new Set();
   const save = () => {
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* 저장 공간 부족 등 */ }
@@ -57,6 +59,7 @@ export function createDemoStore() {
   };
   const sub = (fn) => { subs.add(fn); fn(); return () => subs.delete(fn); };
   const mealOut = (m) => ({ ...m, checkedAt: new Date(m.checkedAt) });
+  const cancelOut = (c) => ({ ...c, checkedAt: new Date(c.checkedAt), cancelledAt: new Date(c.cancelledAt) });
   let authCb = () => {};
   let user = JSON.parse(sessionStorage.getItem(KEY + '-user') || 'null');
   const setUser = (u) => {
@@ -120,10 +123,19 @@ export function createDemoStore() {
       save();
       return { id, done: Promise.resolve() };
     },
-    async cancelMeal(meal) {
+    async cancelMeal(meal, by = 'kiosk') {
+      const m = data.meals[meal.id];
+      if (!m) return;
       delete data.meals[meal.id];
       delete data.signs[meal.id];
+      data.cancels.push({
+        id: uid(), date: m.date, staffId: m.staffId, mealId: m.id, name: m.name, type: m.type, memo: m.memo || '',
+        checkedAt: m.checkedAt, cancelledAt: new Date().toISOString(), by,
+      });
       save();
+    },
+    watchCancelsByDate(date, cb) {
+      return sub(() => cb(data.cancels.filter((c) => c.date === date).map(cancelOut)));
     },
   };
 }

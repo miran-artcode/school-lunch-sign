@@ -26,7 +26,7 @@ async function run(html, orientation) {
   window.print();
 }
 
-export function printDaily({ date, meals, settings, signs }) {
+export function printDaily({ date, meals, cancels = [], settings, signs }) {
   const title = settings.title || '교직원 급식';
   const list = meals.slice().sort((a, b) => TYPE_KEYS.indexOf(a.type) - TYPE_KEYS.indexOf(b.type) || byName(a, b));
   const amount = meals.reduce((s, m) => s + priceOf(settings, m.type), 0);
@@ -38,6 +38,9 @@ export function printDaily({ date, meals, settings, signs }) {
     <td class="c">${esc(timeStr(m.checkedAt))}${m.by === 'admin' ? ' *' : ''}</td>
     <td class="sign">${okSign(signs[m.id]) ? `<img src="${signs[m.id]}" alt="">` : ''}</td>
   </tr>`).join('');
+  // 확인했다가 취소한 기록은 표 아래에 적는다
+  const undone = cancels.slice().sort((a, b) => a.cancelledAt - b.cancelledAt)
+    .map((c) => `${esc(c.name)}${c.memo ? `(${esc(c.memo)})` : ''} ${esc(timeStr(c.checkedAt))} 확인 → ${esc(timeStr(c.cancelledAt))} 취소${c.by === 'admin' ? '(관리자)' : ''}`);
   const html = `<div class="sheet daily">
     <div class="p-head">
       <div><h1>교직원 급식 확인부</h1><p class="p-sub">${esc(dateLabel(date, true))}, ${esc(title)}</p></div>
@@ -49,6 +52,7 @@ export function printDaily({ date, meals, settings, signs }) {
     </table>
     <p class="p-total">${meals.length ? typeCountText(meals) + ', ' : ''}합계 ${meals.length}명${amount ? `, 금액 ${won(amount)}` : ''}</p>
     <p class="p-note">* 표시는 관리자가 나중에 추가한 기록입니다.</p>
+    ${undone.length ? `<p class="p-note">취소한 기록 ${undone.length}건: ${undone.join(', ')}</p>` : ''}
   </div>`;
   return run(html, 'portrait');
 }

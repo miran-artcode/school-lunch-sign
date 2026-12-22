@@ -10,6 +10,9 @@ const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼
 const RESULT_MS = 2200;
 const PENDING_NOTICE_MS = 4000;
 
+/** 이름 칸 아래 기록 줄의 말: out은 취소, in·live는 확인 */
+const logWord = (k) => (k === 'out' ? '취소' : '확인');
+
 /** 도장 안 이름: 글자 수에 맞춰 크기를 정한다 */
 function sealName(name) {
   const chars = [...name.replace(/\s+/g, '')];
@@ -23,6 +26,7 @@ export function renderKiosk(root, { store, user, go }) {
   let staff = [];
   let settings = {};
   let meals = new Map(); // staffId → meal
+  let cancels = new Map(); // staffId → 그날 취소한 기록들(취소한 순서)
   let pending = false;
   let date = todayStr();
   const savedTab = localStorage.getItem('kiosk-tab');
@@ -31,6 +35,7 @@ export function renderKiosk(root, { store, user, go }) {
   let busy = false;
   let skipNoMeal = false;
   let unsubMeals = () => {};
+  let unsubCancels = () => {};
   let wakeLock = null;
   let pendingSince = 0;
 
@@ -53,7 +58,7 @@ export function renderKiosk(root, { store, user, go }) {
     tabsEl,
     choEl,
     h('main.k-body', gridEl, blockEl),
-    h('footer.k-foot', `이름을 누르면 오늘 식사가 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 다시 눌러 취소하세요.`));
+    h('footer.k-foot', `이름을 누르면 오늘 식사가 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 다시 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.`));
   root.append(view);
 
   // ── 데이터 구독 ──
@@ -61,6 +66,16 @@ export function renderKiosk(root, { store, user, go }) {
   const unsubSettings = store.watchSettings((s) => { settings = s || {}; draw(); });
   function watchMeals() {
     unsubMeals();
+    unsubCancels();
+    cancels = new Map();
+    unsubCancels = store.watchCancelsByDate(date, (list) => {
+      cancels = new Map();
+      for (const c of list.sort((a, b) => a.cancelledAt - b.cancelledAt)) {
+        if (!cancels.has(c.staffId)) cancels.set(c.staffId, []);
+        cancels.get(c.staffId).push(c);
+      }
+      draw();
+    });
     unsubMeals = store.watchMealsByDate(date, (list, hasPending) => {
       meals = new Map(list.map((m) => [m.staffId, m]));
       pending = hasPending;
@@ -141,10 +156,13 @@ export function renderKiosk(root, { store, user, go }) {
     }
 
     const list = staff.filter((s) => s.type === cur);
-    // 이름을 적어 기록한 오늘 기록(취소할 수 있게 보여 준다)
-    const walkMeals = [...meals.values()].filter((m) => m.type === cur && isWalkInId(m.staffId))
+    // 이름을 적어 기록한 오늘 기록(취소한 사람도 확인·취소 시각과 함께 남긴다)
+    const walkSeen = new Set();
+    const walkMeals = [...meals.values(), ...[...cancels.values()].flat()]
+      .filter((x) => x.type === cur && isWalkInId(x.staffId))
       .sort((a, b) => a.checkedAt - b.checkedAt)
-      .map((m) => ({ id: m.staffId, name: m.name, memo: m.memo, type: m.type }));
+      .filter((x) => !walkSeen.has(x.staffId) && walkSeen.add(x.staffId))
+      .map((x) => ({ id: x.staffId, name: x.name, memo: x.memo, type: x.type }));
 
     // 초성
     if (list.length > CHO_THRESHOLD) {
@@ -178,16 +196,34 @@ export function renderKiosk(root, { store, user, go }) {
     gridEl.replaceChildren(...shown.map(nameCell));
   }
 
+  /**
+   * 취소한 적이 있으면 확인·취소 시각을 차례로 돌려준다. 없으면 null.
+   * in: 취소된 확인, out: 취소, live: 지금 살아 있는 확인
+   */
+  function historyOf(id, m) {
+    const list = cancels.get(id);
+    if (!list || !list.length) return null;
+    const rows = list.flatMap((c) => [['in', c.checkedAt], ['out', c.cancelledAt]]);
+    if (m) rows.push(['live', m.checkedAt]);
+    return rows;
+  }
+
   function nameCell(s) {
     const m = meals.get(s.id);
+    const log = historyOf(s.id, m);
+    const said = log ? log.map(([k, t]) => `${timeStr(t)} ${logWord(k)}`).join(', ')
+      : m ? `${timeStr(m.checkedAt)} 기록됨` : '';
     return h('button.k-name', {
       class: m ? 'done' : '',
-      'aria-label': m ? `${s.name} ${s.memo || ''}, ${timeStr(m.checkedAt)} 기록됨` : `${s.name} ${s.memo || ''}`,
+      'aria-label': [s.name, s.memo, said].filter(Boolean).join(' '),
       onclick: () => onPick(s),
     },
     h('span.k-name-text', s.name),
     s.memo ? h('span.k-name-memo', s.memo) : null,
-    m ? h('span.k-name-time', timeStr(m.checkedAt)) : null,
+    log
+      ? h('span.k-log', log.map(([k, t]) => h('span.k-log-row', { class: k },
+        h('span.k-log-time', timeStr(t)), logWord(k))))
+      : m ? h('span.k-name-time', timeStr(m.checkedAt)) : null,
     m ? h('span.k-stamp', { 'aria-hidden': 'true' }, '확인') : null);
   }
 
@@ -327,7 +363,7 @@ export function renderKiosk(root, { store, user, go }) {
   }
 
   return () => {
-    unsubStaff(); unsubSettings(); unsubMeals();
+    unsubStaff(); unsubSettings(); unsubMeals(); unsubCancels();
     clearInterval(timer);
     window.removeEventListener('online', onNet);
     window.removeEventListener('offline', onNet);
