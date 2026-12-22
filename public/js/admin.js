@@ -101,8 +101,8 @@ function guessType(text) {
 function openWalkInAdd(store, date) {
   const walkTypes = TYPE_KEYS.filter((t) => TYPE_INFO[t].walkIn);
   let type = walkTypes[0] || TYPE_KEYS[0];
-  const nameIn = h('input', { type: 'text', maxlength: 20, required: true, 'aria-label': '이름' });
-  const memoIn = h('input', { type: 'text', maxlength: 30, placeholder: '예: 학부모, 실습생, 업체', 'aria-label': '소속이나 용무' });
+  const nameIn = h('input', { type: 'text', inputmode: 'text', enterkeyhint: 'done', maxlength: 20, required: true, autocomplete: 'off', 'aria-label': '이름' });
+  const memoIn = h('input', { type: 'text', inputmode: 'text', enterkeyhint: 'done', maxlength: 30, autocomplete: 'off', placeholder: '예: 학부모, 실습생, 업체', 'aria-label': '소속이나 용무' });
   const close = openModal(h('form.walkin-form', {
     onsubmit: async (e) => {
       e.preventDefault();
@@ -120,7 +120,8 @@ function openWalkInAdd(store, date) {
   h('div.modal-actions',
     h('button.btn.ghost', { type: 'button', onclick: () => close() }, '닫기'),
     h('button.btn.primary', { type: 'submit' }, '기록 추가'))));
-  setTimeout(() => nameIn.focus(), 50);
+  // 태블릿에서 키보드가 바로 뜨도록 누른 그 순간에 고른다(setTimeout 안에서 고르면 키보드가 안 뜬다)
+  nameIn.focus();
 }
 
 // ── 오늘 현황 ─────────────────────────────────────────
