@@ -183,7 +183,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .k-name:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--steel-2); background: var(--t); }
 /* 명단 없이 이름을 적어 기록하는 칸(외부인 등) */
 .k-name.k-walkin { border-style: dashed; border-color: var(--c); color: var(--c); box-shadow: none; background: var(--t); }
-.k-walkin-form .field { margin-bottom: 14px; }
+.k-walkin-form .field, .walkin-form .field { margin-bottom: 14px; }
 .k-name-memo { font-size: 14px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
 .k-name.done { background: #EDF0EE; border-color: #DDE2DF; box-shadow: none; color: var(--ink-3); }
 .k-name-time { font-size: 13px; font-weight: 500; color: var(--seal); font-variant-numeric: tabular-nums; letter-spacing: 0; }

@@ -102,7 +102,7 @@ function openWalkInAdd(store, date) {
   let type = walkTypes[0] || TYPE_KEYS[0];
   const nameIn = h('input', { type: 'text', maxlength: 20, required: true, 'aria-label': '이름' });
   const memoIn = h('input', { type: 'text', maxlength: 30, placeholder: '예: 학부모, 실습생, 업체', 'aria-label': '소속이나 용무' });
-  const close = openModal(h('form', {
+  const close = openModal(h('form.walkin-form', {
     onsubmit: async (e) => {
       e.preventDefault();
       const name = nameIn.value.trim();
