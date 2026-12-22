@@ -419,7 +419,7 @@ function sectionStaff(el, { store, state }) {
 
 const PERIOD_KEY = 'admin-period';
 
-/** 이 창에서 마지막으로 고른 기간. 창을 새로 열면 기본 기간(지난달 20일~이번 달 20일)으로 시작한다. */
+/** 이 창에서 마지막으로 고른 기간. 창을 새로 열면 기본 기간(지난달 21일~이번 달 20일)으로 시작한다. */
 function savedPeriod() {
   try {
     const p = JSON.parse(sessionStorage.getItem(PERIOD_KEY));
@@ -454,7 +454,7 @@ function sectionPeriod(el, { store, state }) {
         fromIn, h('span.period-sep', '~'), toIn,
         h('button.btn.ghost.icon', { 'aria-label': '한 달 뒤 기간', title: '한 달 뒤 기간', onclick: () => shift(1) }, '›'),
         h('button.btn.ghost', {
-          title: `지난달 ${PERIOD_DAY}일 ~ 이번 달 ${PERIOD_DAY}일`,
+          title: `지난달 ${PERIOD_DAY + 1}일 ~ 이번 달 ${PERIOD_DAY}일`,
           onclick: () => { const p = defaultPeriod(); setPeriod(p.from, p.to); },
         }, '기본 기간'),
         h('button.btn.ghost', { onclick: () => setPeriod(fromIn.value, toIn.value) }, '새로 고침')),
@@ -462,7 +462,7 @@ function sectionPeriod(el, { store, state }) {
       h('button.btn', { onclick: doPrint }, '서명부 인쇄')),
     summary,
     tableBox,
-    h('p.muted.small', `처음에는 지난달 ${PERIOD_DAY}일부터 이번 달 ${PERIOD_DAY}일까지 보여 줍니다. 시작일과 끝나는 날도 기간에 들어갑니다. ‹ ›를 누르면 기간이 한 달씩 옮겨 갑니다. 평일 가운데 급식 없는 날을 뺀 날짜를 보여 주고, 그 밖의 날에 기록이 있으면 그 날도 함께 나옵니다. 금액은 체크할 때의 구분과 설정의 단가로 계산합니다.`));
+    h('p.muted.small', `처음에는 지난달 ${PERIOD_DAY + 1}일부터 이번 달 ${PERIOD_DAY}일까지 보여 줍니다. 시작일과 끝나는 날도 기간에 들어갑니다. ‹ ›를 누르면 기간이 한 달씩 옮겨 갑니다. 평일 가운데 급식 없는 날을 뺀 날짜를 보여 주고, 그 밖의 날에 기록이 있으면 그 날도 함께 나옵니다. 금액은 체크할 때의 구분과 설정의 단가로 계산합니다.`));
 
   function pick() {
     // 날짜를 자판으로 칠 때는 한 칸마다 바뀌므로 잠깐 기다렸다가 센다

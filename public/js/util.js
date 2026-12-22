@@ -139,16 +139,16 @@ export function shiftDate(s, delta) {
 }
 
 // ── 집계 기간 ─────────────────────────────────────────
-/** 식대 기간의 기준일. 기본 기간은 지난달 이 날부터 이번 달 이 날까지다. */
+/** 식대 기간의 마감일. 기본 기간은 지난달 마감 다음 날(21일)부터 이번 달 마감일(20일)까지다. */
 export const PERIOD_DAY = 20;
 /** 한 번에 고를 수 있는 가장 긴 기간(일). 연도를 잘못 넣어 1년 치를 읽는 일을 막는다. */
 export const PERIOD_MAX_DAYS = 93;
 
-/** 기본 집계 기간: 지난달 20일 ~ 이번 달 20일 */
+/** 기본 집계 기간: 지난달 21일 ~ 이번 달 20일. 이어지는 기간끼리 겹치는 날이 없다. */
 export function defaultPeriod(today = todayStr()) {
   const ym = today.slice(0, 7);
   const dd = String(PERIOD_DAY).padStart(2, '0');
-  return { from: `${shiftMonth(ym, -1)}-${dd}`, to: `${ym}-${dd}` };
+  return { from: shiftDate(`${shiftMonth(ym, -1)}-${dd}`, 1), to: `${ym}-${dd}` };
 }
 
 /** 날짜를 달 단위로 옮긴다. 그 달에 없는 날(31일 등)은 말일로 맞춘다. */

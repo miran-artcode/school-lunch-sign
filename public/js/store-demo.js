@@ -22,7 +22,7 @@ function seed() {
   staff.push({ id: uid(), name: '김민지', type: 'teacher', memo: '수학', active: true });
   staff.push({ id: uid(), name: '정은숙', type: 'teacher', memo: '', active: false });
 
-  // 기본 집계 기간 시작일(지난달 20일)부터 어제까지 평일 기록을 조금 채워 둔다
+  // 기본 집계 기간 시작일(지난달 21일)부터 어제까지 평일 기록을 조금 채워 둔다
   const meals = {};
   const today = todayStr();
   let d = defaultPeriod(today).from;
