@@ -112,16 +112,20 @@ export function renderKiosk(root, { store }) {
   // 명단 아래 남은 빈칸의 높이를 재서 캐릭터 크기를 맞춘다
   const roomObs = new ResizeObserver(([e]) => mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px'));
   roomObs.observe(mascotEl);
+  // 머리: 교실 칠판처럼 왼쪽에 제목, 오른쪽에 날짜와 시각을 적는다. 아래에 분필 받침.
+  // 그 아래 구분 탭이 명부 종이 위쪽에 붙은 색인표처럼 달리고, 초성 버튼과 이름 칸은 종이 안에 있다.
   const view = h('div.kiosk',
-    h('header.k-head',
-      h('div.k-head-main', titleEl),
-      // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
-      h('div.k-head-side',
-        h('div.k-now', dateEl, clockEl))),
+    h('header.k-board',
+      h('div.k-board-face',
+        titleEl,
+        // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
+        h('div.k-now', dateEl, clockEl)),
+      h('div.k-ledge', { 'aria-hidden': 'true' }, h('span.k-chalk'))),
     netEl,
-    tabsEl,
-    choEl,
-    h('main.k-body', gridEl, blockEl, mascotEl),
+    h('main.k-body',
+      tabsEl,
+      h('section.k-sheet', choEl, gridEl, blockEl),
+      mascotEl),
     h('footer.k-foot', `이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 한 번 더 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.`));
   root.append(view);
   // 기록한 뒤 누가 화면을 만지면 처음 상태로 돌아가는 시간을 미룬다
@@ -309,7 +313,9 @@ export function renderKiosk(root, { store }) {
       ? h('span.k-log', log.map(([k, t]) => h('span.k-log-row', { class: k },
         h('span.k-log-time', timeStr(t)), logWord(k))))
       : m ? h('span.k-name-time', timeStr(m.checkedAt)) : null,
-    m ? h('span.k-stamp', { 'aria-hidden': 'true', style: ahead }, '확인') : null);
+    // 서명부의 도장 자리: 비어 있으면 옅은 점선 동그라미, 기록하면 그 자리에 도장이 찍힌다
+    h('span.k-slot', { 'aria-hidden': 'true' },
+      m ? h('span.k-stamp', { style: ahead }, '확인') : null));
   }
 
   // ── 이름 적고 기록(외부인 등) ──

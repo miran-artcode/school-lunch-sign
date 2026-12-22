@@ -23,6 +23,10 @@
   --lecturer-tint: #E1F4E9;
   --employee: #A8651A;
   --employee-tint: #FCF0DE;
+  --board: #2D4B40;
+  --board-rim: #24403A;
+  --chalk: #F4F2EA;
+  --chalk-dim: #A9C0B4;
   --warn-bg: #FFF2D2;
   --warn-ink: #664500;
   --edge: 0 0 0 1px rgba(23, 32, 43, .07);
@@ -149,69 +153,110 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 }
 /* 구분별 색(--c, --t, --tc, --tt)은 설정에 따라 util.js applyTypes가 넣는다 */
 
-.k-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; padding: 22px 32px 18px; }
-.k-title { font-family: var(--font); font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; }
-.k-head-side { display: flex; align-items: center; gap: 20px; margin-left: auto; }
-/* 날짜와 시계: 멀리서도 읽히게 같은 크기로 나란히 */
-.k-now { display: flex; align-items: baseline; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
-.k-date { font-size: 40px; font-weight: 700; color: var(--ink); }
-.k-clock { font-size: 40px; font-weight: 500; color: var(--ink-3); margin-left: 20px; padding-left: 20px; border-left: 1px solid var(--steel); }
-.k-net { margin: 0 32px 12px; padding: 11px 18px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-ink); font-size: 16px; line-height: 1.55; }
+/* 칠판: 교실 칠판 오른쪽에 날짜를 적듯 날짜와 시각을 멀리서도 읽히게 크게. 이 화면에서 색을 크게 쓰는 곳은 여기뿐이다. */
+.k-board { margin: 14px 32px 0; }
+.k-board-face {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 28px;
+  padding: 16px 28px 18px;
+  border-radius: 10px 10px 3px 3px;
+  background:
+    radial-gradient(60% 120% at 18% 10%, rgba(255, 255, 255, .055), transparent 70%),
+    radial-gradient(40% 90% at 82% 100%, rgba(255, 255, 255, .04), transparent 70%),
+    var(--board);
+  box-shadow: inset 0 0 0 5px var(--board-rim), inset 0 0 0 6px rgba(0, 0, 0, .18), inset 0 10px 24px -12px rgba(0, 0, 0, .4);
+  color: var(--chalk);
+}
+.k-title { font-family: var(--font); font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+/* 날짜와 시계: 같은 크기로 나란히, 시계는 분필을 덜 눌러 쓴 듯 옅게 */
+.k-now { display: flex; align-items: baseline; margin-left: auto; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.k-title, .k-date { text-shadow: 0 0 1px rgba(244, 242, 234, .5); }
+.k-date { font-size: 40px; font-weight: 700; }
+.k-clock { font-size: 40px; font-weight: 500; color: var(--chalk-dim); margin-left: 20px; padding-left: 20px; border-left: 2px solid rgba(244, 242, 234, .2); }
+/* 분필 받침: 칠판보다 조금 넓은 알루미늄 턱, 그 위에 분필 한 토막 */
+.k-ledge {
+  position: relative; height: 9px; margin: 0 -8px;
+  border-radius: 2px 2px 4px 4px;
+  background: linear-gradient(#D9DCD6, #AEB2AB);
+  box-shadow: 0 3px 6px -3px rgba(23, 32, 43, .35);
+}
+.k-chalk { position: absolute; left: 34%; bottom: 6px; width: 34px; height: 7px; border-radius: 3px; background: #F4F2EA; box-shadow: 0 1px 1px rgba(0, 0, 0, .2); transform: rotate(-3deg); }
+.k-net { margin: 14px 32px 0; padding: 11px 18px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-ink); font-size: 16px; line-height: 1.55; }
 
-/* 구분 탭: 한 줄 홈 안에 들어간 버튼. 고른 탭만 구분 색으로 채운다. */
+/* 구분 탭: 명부 종이 위쪽에 붙은 색인표. 고른 탭만 종이와 이어지고 윗변에 구분 색 띠를 두른다. */
 .k-tabs {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px;
-  margin: 0 32px; padding: 6px; border-radius: 18px; background: var(--well);
+  position: relative; z-index: 1;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; align-items: end;
 }
 .k-tab {
+  position: relative;
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
-  height: 64px; padding: 0 14px 0 22px;
-  border: 0; border-radius: 13px;
-  background: transparent; color: var(--ink-2);
+  height: 58px; padding: 0 14px 0 22px;
+  border: 0; border-radius: 14px 14px 0 0;
+  background: var(--well); color: var(--ink-2);
+  box-shadow: inset 0 4px 0 var(--steel);
   font-size: 23px; font-weight: 700; letter-spacing: -0.02em;
-  transition: background-color .18s, color .18s;
+  transition: background-color .18s, color .18s, height .18s;
 }
-.k-tab[aria-selected=true] { background: var(--tc, var(--teacher)); color: #fff; box-shadow: 0 1px 2px rgba(23, 32, 43, .16), 0 6px 14px -8px rgba(23, 32, 43, .45); }
+.k-tab[aria-selected=true] {
+  height: 66px; background: var(--surface); color: var(--tc, var(--teacher));
+  box-shadow: inset 0 6px 0 var(--tc, var(--teacher)), 0 -1px 0 rgba(23, 32, 43, .05);
+}
+/* 고른 탭 아래로 종이 둘레선이 지나가지 않게 덮는다 */
+.k-tab[aria-selected=true]::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2px; height: 3px; background: var(--surface); }
 .k-tab-count {
   padding: 3px 11px; border-radius: 99px; background: rgba(23, 32, 43, .06);
-  font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0;
+  font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--ink-2);
 }
-.k-tab[aria-selected=true] .k-tab-count { background: rgba(255, 255, 255, .18); }
+.k-tab[aria-selected=true] .k-tab-count { background: var(--tt, var(--teacher-tint)); color: var(--tc, var(--teacher)); }
 
-.k-cho { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 32px 0; }
-.k-cho-btn {
-  min-width: 54px; height: 50px; padding: 0 14px;
-  border: 0; border-radius: 12px; background: var(--surface); box-shadow: var(--lift);
-  font-size: 20px; font-weight: 600; color: var(--ink-2);
-}
-.k-cho-btn[aria-pressed=true] { background: var(--ink); color: #fff; box-shadow: none; }
-
-/* 명부: 흰 종이 한 장을 가는 선으로 나눈다. 칸마다 오른쪽·아래에 선을 긋고 바깥 끝은 종이 둘레가 덮는다. */
-.k-body { flex: 1; display: flex; flex-direction: column; padding: 16px 32px 12px; }
-.k-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 1px;
-  background: var(--surface); border-radius: 18px; overflow: hidden;
+/* 명부 종이: 초성 버튼과 이름 칸이 한 장 안에 있다 */
+.k-body { flex: 1; display: flex; flex-direction: column; padding: 14px 32px 12px; }
+.k-sheet {
+  position: relative;
+  background: var(--surface); border-radius: 0 0 16px 16px; overflow: hidden;
   box-shadow: var(--edge), 0 1px 2px rgba(23, 32, 43, .04), 0 18px 36px -24px rgba(23, 32, 43, .2);
 }
+.k-cho { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px; border-bottom: 1px solid var(--steel-2); }
+.k-cho-btn {
+  min-width: 54px; height: 50px; padding: 0 14px;
+  border: 1px solid var(--steel-2); border-radius: 12px; background: var(--surface);
+  font-size: 20px; font-weight: 600; color: var(--ink-2);
+}
+.k-cho-btn[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* 이름 칸: 종이 서명부의 한 줄처럼 왼쪽에 이름, 오른쪽에 도장 자리. 칸마다 오른쪽·아래에 가는 선. */
+.k-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1px;
+}
 .k-name {
+  --slot: 48px;
   position: relative;
-  min-height: 96px; padding: 14px 10px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  min-height: 96px; padding: 14px calc(var(--slot) + 18px) 14px 18px;
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px;
   border: 0; border-radius: 0;
   background: var(--surface);
   box-shadow: 1px 0 0 var(--steel-2), 0 1px 0 var(--steel-2), 1px 1px 0 var(--steel-2);
-  font-size: 25px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; color: var(--ink);
+  font-size: 25px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; color: var(--ink); text-align: left;
   touch-action: manipulation;
   user-select: none; -webkit-user-select: none;
   transition: background-color .12s;
 }
+.k-name-text { overflow-wrap: anywhere; }
 .k-name:active { background: var(--t); }
-.k-name-memo { font-size: 14px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
-.k-name.done { background: var(--done); color: var(--ink-3); }
+.k-name-memo { font-size: 14px; font-weight: 500; color: var(--ink-3); letter-spacing: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.k-name.done { background: var(--done); color: var(--ink-2); }
 .k-name.done:active { background: var(--well); }
-.k-name-time { font-size: 14px; font-weight: 600; color: var(--seal); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.k-name-time { font-size: 15px; font-weight: 650; color: var(--seal); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+/* 도장 자리: 비어 있으면 옅은 점선 동그라미 */
+.k-slot {
+  position: absolute; top: 50%; right: 12px;
+  width: var(--slot); height: var(--slot); margin-top: calc(var(--slot) / -2);
+  border: 1.5px dashed #D9DEDA; border-radius: 50%;
+  pointer-events: none;
+}
+.k-name.done .k-slot { border-color: transparent; }
 /* 확인했다가 취소한 적이 있으면 이름 아래에 확인·취소 시각을 차례로 쌓는다. 지금 살아 있는 확인만 도장색. */
-.k-log { display: flex; flex-direction: column; align-items: center; margin-top: 3px; font-size: 13px; font-weight: 500; line-height: 1.45; letter-spacing: 0; color: var(--ink-3); }
+.k-log { display: flex; flex-direction: column; align-items: flex-start; margin-top: 3px; font-size: 13px; font-weight: 500; line-height: 1.45; letter-spacing: 0; color: var(--ink-3); }
 .k-log-row { display: flex; gap: 5px; }
 .k-log-row.out { color: var(--ink-2); }
 .k-log-row.live { color: var(--seal); font-weight: 600; }
@@ -268,11 +313,11 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .rice-bubble::before { left: -17px; bottom: 12px; border-width: 9px 18px 9px 0; border-color: transparent #3B342E transparent transparent; }
 .rice-bubble::after { left: -12px; bottom: 14.5px; border-width: 6.5px 13px 6.5px 0; border-color: transparent #FFFFFF transparent transparent; }
 @keyframes rice-bubble { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-6px) rotate(-2deg); } }
-/* 이름 칸 도장: 이름 위에 겹쳐 찍힌 것처럼 */
+/* 이름 칸 도장: 도장 자리에 조금 비뚤게, 자리보다 살짝 크게 찍힌다 */
 .k-stamp {
-  position: absolute; top: 8px; right: 8px;
-  width: 52px; height: 52px; border-width: 3px;
-  font-size: 14.5px; font-weight: 700; letter-spacing: -0.02em;
+  position: absolute; inset: -5px;
+  border-width: 3px;
+  font-size: 15px; font-weight: 700; letter-spacing: -0.02em;
   transform: rotate(-14deg); opacity: .92;
   mix-blend-mode: multiply;
   pointer-events: none;
@@ -290,7 +335,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
   100% { transform: rotate(-14deg) scale(1); opacity: .92; }
 }
 /* 명단 없이 이름을 적어 기록하는 칸(외부인 등) */
-.k-name.k-walkin { grid-column: span 2; background: var(--t); color: var(--c); font-size: 23px; }
+.k-name.k-walkin { grid-column: span 2; padding-right: 18px; background: var(--t); color: var(--c); font-size: 23px; }
 .k-name.k-walkin .k-name-text::before { content: '+'; margin-right: 6px; font-weight: 500; }
 .k-name.k-walkin .k-name-memo { color: var(--c); opacity: .75; }
 .k-walkin-form .field, .walkin-form .field { margin-bottom: 14px; }
@@ -504,19 +549,23 @@ label.inline { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;
   .a-head-actions { margin-left: 0; }
 }
 @media (max-width: 640px) {
-  .k-head, .k-cho, .k-body, .k-foot { padding-left: 14px; padding-right: 14px; }
-  .k-tabs, .k-net { margin-left: 14px; margin-right: 14px; }
-  .k-head { padding-top: 16px; }
-  .k-title { font-size: 22px; }
+  .k-body, .k-foot { padding-left: 14px; padding-right: 14px; }
+  .k-board, .k-net { margin-left: 14px; margin-right: 14px; }
+  .k-board { margin-top: 12px; }
+  .k-board-face { padding: 14px 18px 16px; }
+  .k-title { font-size: 20px; }
   .k-date, .k-clock { font-size: 26px; }
   .k-clock { margin-left: 12px; padding-left: 12px; }
-  .k-head-side { gap: 12px; }
-  .k-tabs { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); padding: 4px; border-radius: 14px; }
-  .k-tab { height: 54px; font-size: 19px; padding: 0 8px 0 14px; border-radius: 10px; }
-  .k-tab-count { font-size: 14px; padding: 2px 8px; }
-  .k-grid { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); border-radius: 14px; }
-  .k-name { font-size: 20px; min-height: 80px; }
-  .k-stamp { width: 40px; height: 40px; border-width: 2.5px; font-size: 11.5px; top: 6px; right: 6px; }
+  .k-tabs { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 4px; }
+  .k-tab { flex-direction: column; justify-content: center; gap: 0; height: 58px; font-size: 18px; padding: 4px 6px 0; border-radius: 10px 10px 0 0; }
+  .k-tab[aria-selected=true] { height: 64px; }
+  .k-tab-count { font-size: 13px; padding: 0 7px; background: none; }
+  .k-cho { padding: 10px; }
+  .k-cho-btn { min-width: 46px; height: 46px; font-size: 18px; }
+  .k-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); }
+  .k-name { --slot: 36px; font-size: 20px; min-height: 80px; padding-left: 12px; padding-right: calc(var(--slot) + 12px); }
+  .k-slot { right: 8px; }
+  .k-stamp { border-width: 2.5px; font-size: 11.5px; inset: -4px; }
   .k-name.k-walkin { font-size: 19px; }
   .k-again .seal { width: 132px; height: 132px; }
   .k-again-actions .btn { min-height: 56px; font-size: 18px; }
