@@ -1,7 +1,7 @@
 /* 교직원 급식 확인
    종이 명부와 확인 도장에서 가져온 체계.
    - 이름 칸은 한 장의 명부처럼 가는 선으로 나눈 흰 종이 위에 놓는다.
-   - 강조는 도장(인주 빨강) 하나에만 쓴다. 도장과 제목은 명조(Hahmlet), 나머지는 Pretendard.
+   - 강조는 도장(인주 빨강) 하나에만 쓴다. 글꼴은 Pretendard 하나만 쓴다.
    - 구분(교사, 직원 등) 색은 탭과 눌렀을 때 칸 바탕에만 쓴다. */
 
 :root {
@@ -28,7 +28,6 @@
   --edge: 0 0 0 1px rgba(23, 32, 43, .07);
   --lift: 0 0 0 1px rgba(23, 32, 43, .06), 0 1px 2px rgba(23, 32, 43, .05);
   --font: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-  --font-seal: 'Hahmlet', 'Nanum Myeongjo', 'AppleMyungjo', serif;
   color-scheme: light;
 }
 
@@ -102,7 +101,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
   border: 4px solid var(--seal);
   border-radius: 50%;
   display: grid; place-items: center;
-  font-family: var(--font-seal);
+  font-family: var(--font);
   filter: url(#ink);
   position: relative;
 }
@@ -125,7 +124,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .auth-mark { width: 66px; height: 66px; border-width: 3px; transform: rotate(-12deg); margin-bottom: 24px; }
 .auth-mark::after { inset: 4px; }
 .auth-mark span { font-weight: 700; font-size: 15px; writing-mode: vertical-rl; letter-spacing: .08em; }
-.auth h1 { font-family: var(--font-seal); font-size: 27px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; }
+.auth h1 { font-family: var(--font); font-size: 27px; font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; }
 .auth-lead { margin-top: 10px; color: var(--ink-2); line-height: 1.7; }
 .auth-form { display: grid; gap: 14px; margin-top: 26px; }
 .auth-form .btn { min-height: 50px; font-size: 16px; }
@@ -151,7 +150,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 /* 구분별 색(--c, --t, --tc, --tt)은 설정에 따라 util.js applyTypes가 넣는다 */
 
 .k-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; padding: 22px 32px 18px; }
-.k-title { font-family: var(--font-seal); font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; }
+.k-title { font-family: var(--font); font-size: 30px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; }
 .k-head-side { display: flex; align-items: center; gap: 20px; margin-left: auto; }
 /* 날짜와 시계: 멀리서도 읽히게 같은 크기로 나란히 */
 .k-now { display: flex; align-items: baseline; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
@@ -255,7 +254,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
   position: relative; align-self: flex-start; margin-top: 4px;
   padding: 12px 22px; border-radius: 24px;
   background: #FFFFFF; box-shadow: 0 0 0 2.5px #3B342E, 0 6px 16px -8px rgba(23, 32, 43, .35);
-  font-family: var(--font-seal); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink);
+  font-family: var(--font); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink);
   white-space: nowrap; transform-origin: left bottom;
   animation: rice-bubble 2.6s ease-in-out infinite;
 }
@@ -381,7 +380,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
   box-shadow: 0 1px 0 var(--steel-2);
 }
 .a-brand { display: flex; align-items: baseline; gap: 10px; }
-.a-brand strong { font-family: var(--font-seal); font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
+.a-brand strong { font-family: var(--font); font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
 .a-brand-sub { color: var(--ink-3); font-size: 14px; }
 .a-nav { display: flex; gap: 2px; flex-wrap: wrap; }
 .a-nav-btn {

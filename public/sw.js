@@ -16,7 +16,6 @@ const PRECACHE = [
   'js/signpad.js', 'js/store-firebase.js', 'js/store-demo.js', 'js/firebase-config.js',
   SDK + 'firebase-app.js', SDK + 'firebase-auth.js', SDK + 'firebase-firestore.js',
   'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
-  'https://fonts.googleapis.com/css2?family=Hahmlet:wght@500..700&display=swap',
 ];
 
 const CACHE_FIRST_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'cdn.sheetjs.com']);
