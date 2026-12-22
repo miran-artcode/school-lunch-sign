@@ -156,11 +156,6 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .k-now { display: flex; align-items: baseline; line-height: 1.1; white-space: nowrap; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .k-date { font-size: 40px; font-weight: 700; color: var(--ink); }
 .k-clock { font-size: 40px; font-weight: 500; color: var(--ink-3); margin-left: 20px; padding-left: 20px; border-left: 1px solid var(--steel); }
-.k-menu {
-  height: 48px; padding: 0 18px; border-radius: 12px;
-  border: 0; background: var(--surface); box-shadow: var(--lift);
-  color: var(--ink-2); font-size: 15px; font-weight: 600;
-}
 .k-net { margin: 0 32px 12px; padding: 11px 18px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-ink); font-size: 16px; line-height: 1.55; }
 
 /* 구분 탭: 한 줄 홈 안에 들어간 버튼. 고른 탭만 구분 색으로 채운다. */
@@ -327,10 +322,6 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .btn.k-cancel { background: var(--seal); border-color: var(--seal); color: #fff; }
 .btn.k-cancel:hover { background: var(--seal-deep); border-color: var(--seal-deep); }
 
-.k-menu-panel { display: grid; gap: 10px; }
-.k-menu-panel h2 { margin-bottom: 0; }
-.k-menu-panel .muted { margin-bottom: 6px; }
-.k-menu-panel .btn { min-height: 52px; font-size: 17px; }
 
 /* ── 창 ───────────────────────────────── */
 .modal-wrap {

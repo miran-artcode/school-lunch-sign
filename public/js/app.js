@@ -76,6 +76,8 @@ async function route() {
     touchAdmin();
     return mount((el) => renderAdmin(el, ctx));
   }
+  // 체크 전용 계정으로 /admin을 열면 로그아웃만 할 수 있다(체크 화면에는 메뉴가 없다)
+  if (isAdminPage()) return mount(kioskAccountView);
   return mount((el) => renderKiosk(el, ctx));
 }
 
@@ -148,6 +150,34 @@ function adminLockView(el) {
   err, btn,
   h('button.btn.block', { type: 'button', onclick: () => go('', '/kiosk') }, '체크 화면으로'));
   el.append(shell('관리 화면', '명단과 설정을 바꾸는 화면입니다. 비밀번호를 넣어 주세요.', form));
+  pw.focus();
+}
+
+/** 체크 전용 계정의 /admin: 비밀번호를 넣어야 로그아웃된다 */
+function kioskAccountView(el) {
+  const pw = h('input', { type: 'password', autocomplete: 'off', required: true });
+  const err = h('p.form-error', { role: 'alert' });
+  const btn = h('button.btn.danger.block', { type: 'submit' }, '로그아웃');
+  const form = h('form.auth-form', {
+    onsubmit: async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      btn.disabled = true;
+      try {
+        await store.verifyPassword(pw.value);
+        await store.signOut();
+      } catch (ex) {
+        err.textContent = friendlyError(ex);
+        btn.disabled = false;
+        pw.value = '';
+        pw.focus();
+      }
+    },
+  },
+  field('비밀번호', pw, navigator.onLine ? null : '인터넷이 끊겨 있습니다. 올라가지 않은 기록이 있을 수 있으니 연결된 뒤 로그아웃하세요.'),
+  err, btn,
+  h('button.btn.block', { type: 'button', onclick: () => go('', '/kiosk') }, '체크 화면으로'));
+  el.append(shell('체크 전용 계정', '이 계정은 관리 화면을 쓸 수 없습니다. 로그아웃하려면 이 계정 비밀번호를 넣으세요.', form));
   pw.focus();
 }
 
