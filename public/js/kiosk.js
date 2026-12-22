@@ -7,8 +7,11 @@ import {
 import { openSignPad } from './signpad.js';
 
 const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼을 보인다
-const RESULT_MS = 2200;
 const PENDING_NOTICE_MS = 4000;
+const STAMP_MS = 1400; // 방금 기록한 칸에 도장이 찍히는 효과 길이
+const RETAP_MS = 900; // 같은 이름을 이 안에 또 누르면 두 번 눌린 것으로 보고 무시한다
+const AGAIN_MS = 12000; // 다시 눌러 뜬 창은 손대지 않으면 이만큼 뒤에 닫는다
+const IDLE_RESET_MS = 5000; // 기록하고 이만큼 손대지 않으면 초성 거르기를 풀고 맨 위로 돌아간다
 
 /** 이름 칸 아래 기록 줄의 말: out은 취소, in·live는 확인 */
 const logWord = (k) => (k === 'out' ? '취소' : '확인');
@@ -38,6 +41,10 @@ export function renderKiosk(root, { store, user, go }) {
   let unsubCancels = () => {};
   let wakeLock = null;
   let pendingSince = 0;
+  // 체험 저장소는 구독하자마자 draw를 부르므로, draw가 쓰는 값은 구독보다 먼저 선언한다
+  const stampedAt = new Map(); // staffId → 이 태블릿에서 방금 기록한 시각(도장 효과)
+  let lastTap = { id: null, at: 0 };
+  let resetTimer = 0;
 
   // ── 뼈대 ──
   const titleEl = h('h1.k-title');
@@ -58,8 +65,10 @@ export function renderKiosk(root, { store, user, go }) {
     tabsEl,
     choEl,
     h('main.k-body', gridEl, blockEl),
-    h('footer.k-foot', `이름을 누르면 오늘 식사가 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 다시 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.`));
+    h('footer.k-foot', `이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 한 번 더 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.`));
   root.append(view);
+  // 기록한 뒤 누가 화면을 만지면 처음 상태로 돌아가는 시간을 미룬다
+  view.addEventListener('pointerdown', () => { if (resetTimer) scheduleReset(); });
 
   // ── 데이터 구독 ──
   const unsubStaff = store.watchStaff((list) => { staff = list.filter((s) => s.active !== false).sort(byName); draw(); });
@@ -93,6 +102,7 @@ export function renderKiosk(root, { store, user, go }) {
     clockEl.textContent = timeStr(now);
     const t = todayStr(now);
     if (t !== date) { date = t; skipNoMeal = false; watchMeals(); }
+    for (const [id, at] of stampedAt) if (now - at > STAMP_MS) stampedAt.delete(id);
   }
   tick();
   const timer = setInterval(tick, 5000);
@@ -213,8 +223,14 @@ export function renderKiosk(root, { store, user, go }) {
     const log = historyOf(s.id, m);
     const said = log ? log.map(([k, t]) => `${timeStr(t)} ${logWord(k)}`).join(', ')
       : m ? `${timeStr(m.checkedAt)} 기록됨` : '';
+    // 방금 기록한 칸은 도장이 찍히는 효과를 보인다. 칸을 새로 그려도 효과가 처음부터 다시 돌지 않게 지난 시간만큼 앞당긴다.
+    const age = m && stampedAt.has(s.id) ? Date.now() - stampedAt.get(s.id) : Infinity;
+    const fresh = age < STAMP_MS;
+    const ahead = fresh ? { animationDelay: `-${age}ms` } : null;
     return h('button.k-name', {
-      class: m ? 'done' : '',
+      class: [m ? 'done' : '', fresh ? 'fresh' : ''].filter(Boolean).join(' '),
+      style: ahead,
+      dataset: { id: s.id },
       'aria-label': [s.name, s.memo, said].filter(Boolean).join(' '),
       onclick: () => onPick(s),
     },
@@ -224,7 +240,7 @@ export function renderKiosk(root, { store, user, go }) {
       ? h('span.k-log', log.map(([k, t]) => h('span.k-log-row', { class: k },
         h('span.k-log-time', timeStr(t)), logWord(k))))
       : m ? h('span.k-name-time', timeStr(m.checkedAt)) : null,
-    m ? h('span.k-stamp', { 'aria-hidden': 'true' }, '확인') : null);
+    m ? h('span.k-stamp', { 'aria-hidden': 'true', style: ahead }, '확인') : null);
   }
 
   // ── 이름 적고 기록(외부인 등) ──
@@ -251,10 +267,15 @@ export function renderKiosk(root, { store, user, go }) {
   }
 
   // ── 누르기 ──
+  // 처음 누르면 창 없이 바로 기록하고 그 칸에 도장을 찍는다. 이미 기록한 이름을 다시 누르면 취소·닫기 창을 연다.
   async function onPick(s) {
     if (busy) return;
+    // 손가락이 두 번 닿은 것은 다시 누른 것으로 치지 않는다
+    const now = Date.now();
+    if (lastTap.id === s.id && now - lastTap.at < RETAP_MS) return;
+    lastTap = { id: s.id, at: now };
     const m = meals.get(s.id);
-    if (m) return showAlready(s, m);
+    if (m) return showAgain(s, m);
     busy = true;
     try {
       let sign = null;
@@ -262,64 +283,57 @@ export function renderKiosk(root, { store, user, go }) {
         sign = await openSignPad(`${s.name} ${honorOf(s.type)}, 서명해 주세요`);
         if (!sign) return;
       }
+      stampedAt.set(s.id, Date.now());
+      lastTap = { id: s.id, at: Date.now() };
       const { done } = store.checkIn({ date, staff: s, by: 'kiosk', sign });
-      // 연결이 느려도 줄이 밀리지 않도록 바로 결과를 보여 주고, 실패하면 알린다
+      // 연결이 느려도 줄이 밀리지 않도록 기다리지 않고, 실패하면 알린다
       done.catch((e) => toast(`${s.name}: ${friendlyError(e)}`, 'error', 5000));
-      showResult(s);
+      reveal(s.id);
+      scheduleReset();
     } finally {
       busy = false;
     }
   }
 
-  function showResult(s) {
-    let t;
-    let closed = false;
-    const close = openModal(
-      h('div.k-result', { onclick: (e) => { if (!e.target.closest('button')) close(); } },
-        h('div.seal', { 'aria-hidden': 'true' }, sealName(s.name)),
-        h('p.k-result-name', `${s.name} ${honorOf(s.type)}`),
-        h('p.k-result-msg', `${timeStr(new Date())} 기록했습니다`),
-        h('button.btn.ghost.k-undo', {
-          onclick: async () => {
-            close();
-            const m = meals.get(s.id);
-            if (!m) return;
-            cancel(s, m);
-          },
-        }, '잘못 눌렀어요')),
-      {
-        onClose: () => {
-          if (closed) return;
-          closed = true;
-          clearTimeout(t);
-          cho = null; // 다음 사람을 위해 처음 상태로
-          gridEl.scrollTop = 0;
-          window.scrollTo(0, 0);
-          draw();
-        },
-      });
-    t = setTimeout(close, RESULT_MS);
+  /** 방금 기록한 칸이 화면 밖이면 보이게 한다(이름 적고 기록한 칸은 맨 끝에 생긴다) */
+  function reveal(id) {
+    setTimeout(() => {
+      const el = [...gridEl.children].find((c) => c.dataset && c.dataset.id === id);
+      if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 150);
   }
 
-  function showAlready(s, m) {
-    const canCancel = Date.now() - m.checkedAt.getTime() < CANCEL_MINUTES * 60 * 1000;
+  /** 기록하고 한동안 아무도 만지지 않으면 다음 사람을 위해 처음 상태(초성 전체, 맨 위)로 돌린다 */
+  function scheduleReset() {
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(() => {
+      resetTimer = 0;
+      if (document.querySelector('#modal-root .modal-wrap')) return; // 창을 보고 있으면 그대로 둔다
+      if (cho !== null) { cho = null; draw(); }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, IDLE_RESET_MS);
+  }
+
+  /** 이미 기록한 이름을 다시 눌렀을 때: 기록 취소 또는 닫기 */
+  function showAgain(s, m) {
+    const left = CANCEL_MINUTES * 60 * 1000 - (Date.now() - m.checkedAt.getTime());
+    const canCancel = left > 0;
+    const log = historyOf(s.id, m);
     let t;
     const close = openModal(
-      h('div.k-result.already',
-        h('div.seal.dim', { 'aria-hidden': 'true' }, sealName(s.name)),
-        h('p.k-result-name', `${s.name} ${honorOf(s.type)}`),
-        h('p.k-result-msg', `${timeStr(m.checkedAt)}에 이미 기록했습니다`),
-        canCancel
-          ? h('button.btn.danger', {
-            onclick: async () => {
-              close();
-              cancel(s, m);
-            },
-          }, '기록 취소')
-          : h('p.k-result-note', '취소하려면 관리자에게 알려 주세요.'),
-        h('button.btn.ghost', { onclick: () => close() }, '닫기')),
+      h('div.k-again',
+        h('div.seal', { 'aria-hidden': 'true' }, sealName(s.name)),
+        h('p.k-again-name', `${s.name} ${honorOf(s.type)}`),
+        h('p.k-again-msg', `${timeStr(m.checkedAt)}에 기록했습니다`),
+        log ? h('ol.k-again-log', { 'aria-label': '오늘 확인하고 취소한 시각' },
+          log.map(([k, tm]) => h('li', { class: k }, h('span.k-log-time', timeStr(tm)), logWord(k)))) : null,
+        canCancel ? null : h('p.k-again-note', `기록한 지 ${CANCEL_MINUTES}분이 지나 여기서는 취소할 수 없습니다. 관리자에게 알려 주세요.`),
+        h('div.k-again-actions',
+          h('button.btn.k-close', { onclick: () => close() }, '닫기'),
+          canCancel ? h('button.btn.k-cancel', { onclick: () => { close(); cancel(s, m); } }, '기록 취소') : null)),
       { onClose: () => clearTimeout(t) });
-    t = setTimeout(close, 4000);
+    // 취소할 수 있는 시간이 끝나면 창도 닫는다(그 뒤 누르면 서버가 받지 않는다)
+    t = setTimeout(close, canCancel ? Math.min(AGAIN_MS, left) : AGAIN_MS);
   }
 
   /** 기록 취소. 인터넷이 끊겨도 화면에서는 바로 지워지고 연결되면 올라가므로 기다리지 않는다 */
@@ -365,6 +379,7 @@ export function renderKiosk(root, { store, user, go }) {
   return () => {
     unsubStaff(); unsubSettings(); unsubMeals(); unsubCancels();
     clearInterval(timer);
+    clearTimeout(resetTimer);
     window.removeEventListener('online', onNet);
     window.removeEventListener('offline', onNet);
     document.removeEventListener('visibilitychange', onVis);

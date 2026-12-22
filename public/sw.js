@@ -15,10 +15,11 @@ const PRECACHE = [
   'js/app.js', 'js/util.js', 'js/kiosk.js', 'js/admin.js', 'js/month.js', 'js/print.js', 'js/export.js',
   'js/signpad.js', 'js/store-firebase.js', 'js/store-demo.js', 'js/firebase-config.js',
   SDK + 'firebase-app.js', SDK + 'firebase-auth.js', SDK + 'firebase-firestore.js',
-  'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap',
+  'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
+  'https://fonts.googleapis.com/css2?family=Hahmlet:wght@500..700&display=swap',
 ];
 
-const CACHE_FIRST_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.sheetjs.com']);
+const CACHE_FIRST_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'cdn.sheetjs.com']);
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
