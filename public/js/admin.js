@@ -806,13 +806,16 @@ function sectionSettings(el, { store, state, user }) {
   async function loadUsers() {
     let users = [];
     try { users = await store.listUsers(); } catch (e) { put(usersBox, h('p.form-error', friendlyError(e))); return; }
+    let owner = null;
+    try { owner = await store.getOwner(); } catch { /* 못 읽으면 주인 표시만 빠진다 */ }
     users.sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : a.role === 'admin' ? -1 : 1));
     put(usersBox, h('table.tbl',
       h('thead', h('tr', h('th', '아이디'), h('th', '역할'), h('th', ''))),
       h('tbody', users.map((u) => h('tr',
-        h('td', displayId(u.email), u.email === user.email ? h('span.memo', '나') : null),
+        h('td', displayId(u.email), u.email === owner ? h('span.memo', '주인') : null, u.email === user.email ? h('span.memo', '나') : null),
         h('td', u.role === 'admin' ? '관리자' : '체크 태블릿'),
-        h('td.num', u.email === user.email ? null : h('button.btn.small.ghost', {
+        // 주인 계정과 내 계정은 권한 빼기 버튼을 두지 않는다
+        h('td.num', u.email === user.email || u.email === owner ? null : h('button.btn.small.ghost', {
           onclick: async () => {
             const ok = await confirmBox({
               title: `${displayId(u.email)} 권한을 뺄까요?`,

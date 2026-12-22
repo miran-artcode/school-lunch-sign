@@ -88,6 +88,11 @@ export function createFirebaseStore(config) {
       const snap = await getDoc(doc(db, 'meta', 'setup'));
       return snap.exists();
     },
+    /** 주인(처음 만든 관리자) 이메일. 이 계정은 관리 화면에서 권한을 뺄 수 없다 */
+    async getOwner() {
+      const snap = await getDoc(doc(db, 'meta', 'setup'));
+      return (snap.exists() && snap.data().by) || null;
+    },
 
     /** 최초 관리자 등록: 계정 생성 → users 문서와 meta/setup을 한 번에 쓴다 */
     async setupFirstAdmin(email, pw, title) {

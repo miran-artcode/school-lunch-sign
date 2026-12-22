@@ -86,6 +86,7 @@ export function createDemoStore() {
     async verifyPassword(pw) { if (!pw) throw Object.assign(new Error('demo'), { code: 'auth/invalid-credential' }); },
     async resetPassword() {},
     async isSetupDone() { return true; },
+    async getOwner() { return 'admin@school.kr'; },
     async setupFirstAdmin() {},
     resetDemo() { data = seed(); save(); },
 
