@@ -170,11 +170,22 @@ export function renderKiosk(root, { store }) {
   window.addEventListener('offline', onNet);
 
   // ── 화면 켜두기 ──
+  // 절전 모드 등으로 시스템이 풀어 버려도 다시 요청한다(5초마다, 화면을 누를 때마다).
+  let asking = false;
   async function keepAwake() {
-    try { if ('wakeLock' in navigator && document.visibilityState === 'visible') wakeLock = await navigator.wakeLock.request('screen'); } catch { /* 지원 안 함 */ }
+    if (asking || (wakeLock && !wakeLock.released)) return;
+    if (!('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+    asking = true;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch { /* 지원 안 함, 절전 모드 */ }
+    asking = false;
   }
   const onVis = () => { if (document.visibilityState === 'visible') keepAwake(); };
   document.addEventListener('visibilitychange', onVis);
+  document.addEventListener('pointerdown', keepAwake);
+  const awakeTimer = setInterval(keepAwake, 5000);
   keepAwake();
 
   // ── 그리기 ──
@@ -414,7 +425,10 @@ export function renderKiosk(root, { store }) {
     window.removeEventListener('online', onNet);
     window.removeEventListener('offline', onNet);
     document.removeEventListener('visibilitychange', onVis);
-    if (wakeLock) wakeLock.release().catch(() => {});
+    document.removeEventListener('pointerdown', keepAwake);
+    clearInterval(awakeTimer);
+    const lock = wakeLock; wakeLock = null;
+    if (lock) lock.release().catch(() => {});
     document.title = '교직원 급식 확인';
   };
 }
