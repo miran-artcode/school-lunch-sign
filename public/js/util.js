@@ -83,6 +83,7 @@ export function typeCountText(list) {
   return keys.map((t) => [t, list.filter((x) => x.type === t).length])
     .filter(([, n]) => n).map(([t, n]) => `${TYPES[t] || t} ${n}명`).join(', ');
 }
+export const CANCEL_MINUTES = 5;
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 서울 시간 기준 'YYYY-MM-DD' */

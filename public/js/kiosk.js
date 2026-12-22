@@ -1,6 +1,6 @@
 // 급식실 입구 태블릿 화면: 이름을 누르면 오늘 식사가 기록된다
 import {
-  h, todayStr, timeStr, dateLabel, TYPES, TYPE_KEYS, TYPE_INFO, CHO_FILTERS, initialOf, byName,
+  h, todayStr, timeStr, dateLabel, TYPES, TYPE_KEYS, TYPE_INFO, CANCEL_MINUTES, CHO_FILTERS, initialOf, byName,
   isWalkInId, newWalkInId, honorOf,
   toast, confirmBox, openModal, friendlyError,
 } from './util.js';
@@ -119,7 +119,7 @@ export function renderKiosk(root, { store, user, go }) {
     tabsEl,
     choEl,
     h('main.k-body', gridEl, blockEl, mascotEl),
-    h('footer.k-foot', '이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 그날 안에 이름을 한 번 더 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.'));
+    h('footer.k-foot', `이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 한 번 더 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.`));
   root.append(view);
   // 기록한 뒤 누가 화면을 만지면 처음 상태로 돌아가는 시간을 미룬다
   view.addEventListener('pointerdown', () => { if (resetTimer) scheduleReset(); });
@@ -371,8 +371,8 @@ export function renderKiosk(root, { store, user, go }) {
 
   /** 이미 기록한 이름을 다시 눌렀을 때: 기록 취소 또는 닫기 */
   function showAgain(s, m) {
-    // 태블릿은 그날 기록을 그날 안에 취소할 수 있다(보안 규칙도 서울 자정까지 받는다)
-    const canCancel = (m.date || date) === todayStr();
+    const left = CANCEL_MINUTES * 60 * 1000 - (Date.now() - m.checkedAt.getTime());
+    const canCancel = left > 0;
     const log = historyOf(s.id, m);
     let t;
     const close = openModal(
@@ -382,17 +382,18 @@ export function renderKiosk(root, { store, user, go }) {
         h('p.k-again-msg', `${timeStr(m.checkedAt)}에 기록했습니다`),
         log ? h('ol.k-again-log', { 'aria-label': '오늘 확인하고 취소한 시각' },
           log.map(([k, tm]) => h('li', { class: k }, h('span.k-log-time', timeStr(tm)), logWord(k)))) : null,
-        canCancel ? null : h('p.k-again-note', '날짜가 지나 여기서는 취소할 수 없습니다. 관리자에게 알려 주세요.'),
+        canCancel ? null : h('p.k-again-note', `기록한 지 ${CANCEL_MINUTES}분이 지나 여기서는 취소할 수 없습니다. 관리자에게 알려 주세요.`),
         h('div.k-again-actions',
           h('button.btn.k-close', { onclick: () => close() }, '닫기'),
           canCancel ? h('button.btn.k-cancel', { onclick: () => { close(); cancel(s, m); } }, '기록 취소') : null)),
       { onClose: () => clearTimeout(t) });
-    t = setTimeout(close, AGAIN_MS);
+    // 취소할 수 있는 시간이 끝나면 창도 닫는다(그 뒤 누르면 서버가 받지 않는다)
+    t = setTimeout(close, canCancel ? Math.min(AGAIN_MS, left) : AGAIN_MS);
   }
 
   /** 기록 취소. 인터넷이 끊겨도 화면에서는 바로 지워지고 연결되면 올라가므로 기다리지 않는다 */
   function cancel(s, m) {
-    // 끊긴 채 취소하고 자정이 지난 뒤 연결되면 서버가 거절한다. 그때는 기록이 되살아나므로 알린다.
+    // 끊긴 채 취소하고 취소 가능 시간이 지난 뒤 연결되면 서버가 거절한다. 그때는 기록이 되살아나므로 알린다.
     Promise.resolve().then(() => store.cancelMeal(m))
       .catch((e) => toast(/permission/.test(String(e && e.code))
         ? `${s.name} 기록 취소가 늦게 전달되어 서버가 받지 않았습니다. 관리자에게 취소를 부탁하세요.`
