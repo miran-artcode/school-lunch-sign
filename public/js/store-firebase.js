@@ -12,6 +12,7 @@ import {
 import { toEmail } from './util.js';
 
 const ROLE_WAIT_MS = 5000;
+const LATE_UPLOAD_MS = 60 * 1000;
 const readLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const writeLocal = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* 저장 공간 없음 */ } };
 /** 실시간 구독이 끊겨도 화면은 마지막 상태로 둔다(콘솔에만 남김) */
@@ -26,7 +27,11 @@ export function createFirebaseStore(config) {
 
   const mealFrom = (d) => {
     const v = d.data({ serverTimestamps: 'estimate' });
-    return { id: d.id, ...v, checkedAt: v.checkedAt ? v.checkedAt.toDate() : new Date(), pending: d.metadata.hasPendingWrites };
+    // checkedAt은 서버가 받은 시각이라 오프라인 기록은 연결된 시각이 된다. 늦게 올라간 기록만 태블릿이 적은 시각을 쓴다.
+    const server = v.checkedAt ? v.checkedAt.toDate() : new Date();
+    const tapped = v.tappedAt && v.tappedAt.toDate ? v.tappedAt.toDate() : null;
+    const late = tapped && tapped <= server && server - tapped > LATE_UPLOAD_MS;
+    return { id: d.id, ...v, checkedAt: late ? tapped : server, pending: d.metadata.hasPendingWrites };
   };
 
   let authCb = () => {};
@@ -169,7 +174,7 @@ export function createFirebaseStore(config) {
       const b = writeBatch(db);
       b.set(doc(db, 'meals', id), {
         date, staffId: staff.id, name: staff.name, type: staff.type, memo: staff.memo || '',
-        by, signed: !!sign, checkedAt: serverTimestamp(),
+        by, signed: !!sign, checkedAt: serverTimestamp(), tappedAt: new Date(),
       });
       if (sign) b.set(doc(db, 'signs', id), { date, data: sign });
       return { id, done: b.commit() };
