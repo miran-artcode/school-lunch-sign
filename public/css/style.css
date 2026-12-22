@@ -362,6 +362,9 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .a-sec-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .date-nav { display: flex; align-items: center; gap: 4px; }
 .month-label { min-width: 110px; text-align: center; font-size: 18px; letter-spacing: -0.01em; }
+.period-nav { flex-wrap: wrap; }
+.period-sep { padding: 0 2px; color: var(--ink-3); font-size: 18px; }
+.a-summary .period { flex-basis: 100%; font-weight: 700; font-size: 18px; letter-spacing: -0.01em; }
 .a-summary { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; font-size: 17px; margin-bottom: 20px; line-height: 1.6; }
 .a-summary .total { font-weight: 700; }
 .a-summary .tag { margin-left: 4px; }

@@ -1,6 +1,6 @@
-// 인쇄: 일별 확인부(세로), 월별 서명부(가로)
-import { esc, dateLabel, timeStr, TYPES, TYPE_KEYS, typeCountText, byName, won, isWeekend } from './util.js';
-import { priceOf } from './month.js';
+// 인쇄: 일별 확인부(세로), 기간 서명부(가로)
+import { esc, dateLabel, timeStr, TYPES, TYPE_KEYS, typeCountText, byName, won, isWeekend, periodLabel } from './util.js';
+import { priceOf, dayHeadText } from './month.js';
 
 const okSign = (s) => typeof s === 'string' && /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s);
 
@@ -57,10 +57,9 @@ export function printDaily({ date, meals, cancels = [], settings, signs }) {
   return run(html, 'portrait');
 }
 
-export function printMonthly({ ym, md, settings, signs }) {
+export function printPeriod({ from, to, md, settings, signs }) {
   const title = settings.title || '교직원 급식';
-  const [y, m] = ym.split('-');
-  const dayHead = md.days.map((d) => `<th class="d${isWeekend(d) ? ' we' : ''}">${Number(d.slice(8))}<br><small>${esc(dateLabel(d).slice(-2, -1))}</small></th>`).join('');
+  const dayHead = md.days.map((d, i) => `<th class="d${isWeekend(d) ? ' we' : ''}">${esc(dayHeadText(md.days, i))}<br><small>${esc(dateLabel(d).slice(-2, -1))}</small></th>`).join('');
   const used = md.typeKeys.filter((t) => md.rows.some((r) => r.type === t));
   let n = 0;
   const body = md.typeKeys.map((t) => md.rows.filter((r) => r.type === t).map((r) => {
@@ -77,7 +76,7 @@ export function printMonthly({ ym, md, settings, signs }) {
   const per = md.days.map((d) => `<td class="c">${md.perDay.get(d) || ''}</td>`).join('');
   const html = `<div class="sheet monthly">
     <div class="p-head">
-      <div><h1>${esc(y)}년 ${Number(m)}월 교직원 급식 서명부</h1>
+      <div><h1>${esc(periodLabel(from, to))} 교직원 급식 서명부</h1>
       <p class="p-sub">${esc(title)}, 1회 단가 ${(used.length ? used : TYPE_KEYS.slice(0, 1)).map((t) => `${TYPES[t] || t} ${won(priceOf(settings, t))}`).join(', ')}</p></div>
       ${approval()}
     </div>

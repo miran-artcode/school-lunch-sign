@@ -138,6 +138,50 @@ export function shiftDate(s, delta) {
   return t.toISOString().slice(0, 10);
 }
 
+// ── 집계 기간 ─────────────────────────────────────────
+/** 식대 기간의 기준일. 기본 기간은 지난달 이 날부터 이번 달 이 날까지다. */
+export const PERIOD_DAY = 20;
+/** 한 번에 고를 수 있는 가장 긴 기간(일). 연도를 잘못 넣어 1년 치를 읽는 일을 막는다. */
+export const PERIOD_MAX_DAYS = 93;
+
+/** 기본 집계 기간: 지난달 20일 ~ 이번 달 20일 */
+export function defaultPeriod(today = todayStr()) {
+  const ym = today.slice(0, 7);
+  const dd = String(PERIOD_DAY).padStart(2, '0');
+  return { from: `${shiftMonth(ym, -1)}-${dd}`, to: `${ym}-${dd}` };
+}
+
+/** 날짜를 달 단위로 옮긴다. 그 달에 없는 날(31일 등)은 말일로 맞춘다. */
+export function shiftMonthDate(s, delta) {
+  const { d } = parseDate(s);
+  const ym = shiftMonth(s.slice(0, 7), delta);
+  const [y, m] = ym.split('-').map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return `${ym}-${String(Math.min(d, last)).padStart(2, '0')}`;
+}
+
+/** from부터 to까지(둘 다 포함) 날짜 문자열 */
+export function daysBetween(from, to) {
+  const out = [];
+  for (let d = from; d <= to && out.length <= 400; d = shiftDate(d, 1)) out.push(d);
+  return out;
+}
+
+/** 'YYYY-MM-DD' 형식이고 달력에 있는 날짜인가 */
+export function isDateStr(s) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false;
+  const { y, m, d } = parseDate(s);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return y >= 2000 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+
+/** '2026년 11월 20일 ~ 12월 20일'. 해가 바뀌면 끝나는 날에도 연도를 적는다. */
+export function periodLabel(from, to) {
+  const a = parseDate(from);
+  const b = parseDate(to);
+  return `${a.y}년 ${a.m}월 ${a.d}일 ~ ${b.y !== a.y ? b.y + '년 ' : ''}${b.m}월 ${b.d}일`;
+}
+
 // ── 초성 ─────────────────────────────────────────────
 const CHO = ['ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
 const BASE = { 'ㄲ': 'ㄱ', 'ㄸ': 'ㄷ', 'ㅃ': 'ㅂ', 'ㅆ': 'ㅅ', 'ㅉ': 'ㅈ' };
