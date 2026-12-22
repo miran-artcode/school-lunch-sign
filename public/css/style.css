@@ -222,11 +222,48 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .k-log-row.out { color: var(--ink-2); }
 .k-log-row.live { color: var(--seal); font-weight: 600; }
 .k-log-time { font-variant-numeric: tabular-nums; }
-/* 밥 이모티콘: 제목 앞, 기록된 시각 앞 */
-.k-rice { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-weight: 400; letter-spacing: 0; }
-.k-title .k-rice { margin-right: .3em; }
-.k-name-time .k-rice, .k-log-row .k-rice { margin-right: 3px; font-size: .95em; }
-.a-brand .k-rice { margin-right: .3em; }
+/* 명단 아래 빈칸의 밥 캐릭터: 통통 튀고, 손 흔들고, 눈 깜빡이고, 말풍선이 둥실 */
+.k-mascot { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px 0 8px; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.rice-fig { width: 168px; flex: none; }
+.rice-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.rice-body { fill: #FFFFFF; stroke: #3B342E; stroke-width: 3.2; stroke-linejoin: round; }
+.rice-grains ellipse { fill: #F1ECE1; }
+.rice-feet ellipse { fill: #FFFFFF; stroke: #3B342E; stroke-width: 3; stroke-linejoin: round; }
+.rice-limb { fill: none; stroke: #3B342E; stroke-width: 3.6; stroke-linecap: round; }
+.rice-hand { fill: #FFFFFF; stroke: #3B342E; stroke-width: 3; }
+.rice-shadow { fill: rgba(59, 52, 46, .12); }
+.rice-cheek { fill: #FFB1A6; opacity: .85; }
+.rice-eyes ellipse { fill: #2A2420; }
+.rice-shine { fill: #FFFFFF; }
+.rice-mouth { fill: #B8443C; stroke: #3B342E; stroke-width: 2.4; stroke-linejoin: round; }
+.rice-tongue { fill: #FF8E86; }
+.rice-bob { transform-box: view-box; transform-origin: 85px 150px; animation: rice-bob 1.6s ease-in-out infinite; }
+.rice-shadow { transform-box: fill-box; transform-origin: center; animation: rice-shadow 1.6s ease-in-out infinite; }
+.rice-arm-r { transform-box: view-box; transform-origin: 136px 100px; animation: rice-wave 1.1s ease-in-out infinite alternate; }
+.rice-arm-l { transform-box: view-box; transform-origin: 34px 110px; animation: rice-sway 1.6s ease-in-out infinite; }
+.rice-eyes { transform-box: fill-box; transform-origin: center; animation: rice-blink 4.2s infinite; }
+@keyframes rice-bob {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  45% { transform: translateY(-9px) scale(.98, 1.03); }
+  85% { transform: translateY(0) scale(1.04, .96); }
+}
+@keyframes rice-shadow { 0%, 100% { transform: scale(1); opacity: 1; } 45% { transform: scale(.82); opacity: .7; } }
+@keyframes rice-wave { from { transform: rotate(-14deg); } to { transform: rotate(18deg); } }
+@keyframes rice-sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-10deg); } }
+@keyframes rice-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+.rice-bubble {
+  position: relative; align-self: flex-start; margin-top: 4px;
+  padding: 12px 22px; border-radius: 24px;
+  background: #FFFFFF; box-shadow: 0 0 0 2.5px #3B342E, 0 6px 16px -8px rgba(23, 32, 43, .35);
+  font-family: var(--font-seal); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink);
+  white-space: nowrap; transform-origin: left bottom;
+  animation: rice-bubble 2.6s ease-in-out infinite;
+}
+/* 말풍선 꼬리: 테두리색 삼각형 위에 흰 삼각형을 겹친다 */
+.rice-bubble::before, .rice-bubble::after { content: ''; position: absolute; width: 0; height: 0; border-style: solid; }
+.rice-bubble::before { left: -17px; bottom: 12px; border-width: 9px 18px 9px 0; border-color: transparent #3B342E transparent transparent; }
+.rice-bubble::after { left: -12px; bottom: 14.5px; border-width: 6.5px 13px 6.5px 0; border-color: transparent #FFFFFF transparent transparent; }
+@keyframes rice-bubble { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-6px) rotate(-2deg); } }
 /* 이름 칸 도장: 이름 위에 겹쳐 찍힌 것처럼 */
 .k-stamp {
   position: absolute; top: 8px; right: 8px;
