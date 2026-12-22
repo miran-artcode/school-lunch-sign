@@ -1,5 +1,5 @@
 // 체험 모드 저장소: 이 브라우저(localStorage)에만 저장한다. Firebase와 같은 함수 구성.
-import { todayStr, shiftDate, isWeekend } from './util.js';
+import { todayStr, shiftDate, isWeekend, defaultPeriod } from './util.js';
 
 const KEY = 'lunch-demo-v2';
 const SAMPLE_TEACHERS = ['강다은', '고민수', '권하늘', '김가영', '김민지', '김서연', '김태호', '남궁윤', '노은비', '류진우',
@@ -22,10 +22,10 @@ function seed() {
   staff.push({ id: uid(), name: '김민지', type: 'teacher', memo: '수학', active: true });
   staff.push({ id: uid(), name: '정은숙', type: 'teacher', memo: '', active: false });
 
-  // 이번 달 지난 평일 기록을 조금 채워 둔다
+  // 기본 집계 기간 시작일(지난달 21일)부터 어제까지 평일 기록을 조금 채워 둔다
   const meals = {};
   const today = todayStr();
-  let d = today.slice(0, 8) + '01';
+  let d = defaultPeriod(today).from;
   while (d < today) {
     if (!isWeekend(d)) {
       staff.filter((s) => s.active).forEach((s, i) => {

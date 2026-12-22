@@ -1,17 +1,18 @@
-// 관리 화면: 오늘 현황, 명단, 월별 집계, 설정
+// 관리 화면: 오늘 현황, 명단, 기간 집계, 설정
 import {
-  h, put, todayStr, timeStr, dateLabel, monthStr, shiftMonth, shiftDate, TYPES, TYPE_KEYS, TYPE_INFO, TYPE_COLORS,
+  h, put, todayStr, timeStr, dateLabel, shiftDate, TYPES, TYPE_KEYS, TYPE_INFO, TYPE_COLORS,
   typeCountText, normalizeTypes, colorOf, newWalkInId, byName,
   toast, confirmBox, openModal, friendlyError, won, displayId, isWeekend,
+  PERIOD_DAY, PERIOD_MAX_DAYS, defaultPeriod, shiftMonthDate, daysBetween, isDateStr,
 } from './util.js';
-import { buildMonth, priceOf } from './month.js';
-import { printDaily, printMonthly } from './print.js';
-import { downloadMonthXlsx } from './export.js';
+import { buildPeriod, dayHeadText, priceOf } from './month.js';
+import { printDaily, printPeriod } from './print.js';
+import { downloadPeriodXlsx } from './export.js';
 
 const SECTIONS = [
   { key: 'today', label: '오늘 현황', render: sectionToday },
   { key: 'staff', label: '명단', render: sectionStaff },
-  { key: 'month', label: '월별 집계', render: sectionMonth },
+  { key: 'month', label: '기간 집계', render: sectionPeriod },
   { key: 'settings', label: '설정', render: sectionSettings },
 ];
 
@@ -414,53 +415,100 @@ function sectionStaff(el, { store, state }) {
   return { update: draw };
 }
 
-// ── 월별 집계 ─────────────────────────────────────────
+// ── 기간 집계 ─────────────────────────────────────────
 
-function sectionMonth(el, { store, state }) {
-  let ym = monthStr();
+const PERIOD_KEY = 'admin-period';
+
+/** 이 창에서 마지막으로 고른 기간. 창을 새로 열면 기본 기간(지난달 21일~이번 달 20일)으로 시작한다. */
+function savedPeriod() {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PERIOD_KEY));
+    if (p && !periodError(p.from, p.to)) return { from: p.from, to: p.to };
+  } catch { /* 없거나 깨진 값 */ }
+  return defaultPeriod();
+}
+
+function periodError(from, to) {
+  if (!isDateStr(from) || !isDateStr(to)) return '시작일과 끝나는 날을 모두 고르세요.';
+  if (from > to) return '시작일이 끝나는 날보다 늦습니다. 날짜를 다시 고르세요.';
+  if (daysBetween(from, to).length > PERIOD_MAX_DAYS) return `기간은 ${PERIOD_MAX_DAYS}일(석 달)까지 고를 수 있습니다.`;
+  return '';
+}
+
+function sectionPeriod(el, { store, state }) {
+  let { from, to } = savedPeriod();
   let meals = [];
   let loading = true;
-  const label = h('strong.month-label');
+  let problem = '';
+  let seq = 0;
+  let pickTimer = 0;
+  const fromIn = h('input', { type: 'date', value: from, 'aria-label': '시작일', onchange: pick });
+  const toIn = h('input', { type: 'date', value: to, 'aria-label': '끝나는 날', onchange: pick });
   const summary = h('div.a-summary');
   const tableBox = h('div.tbl-wrap.month-wrap');
 
   el.append(
-    sectionHead('월별 집계',
-      h('div.date-nav',
-        h('button.btn.ghost.icon', { 'aria-label': '이전 달', onclick: () => setMonth(shiftMonth(ym, -1)) }, '‹'),
-        label,
-        h('button.btn.ghost.icon', { 'aria-label': '다음 달', onclick: () => setMonth(shiftMonth(ym, 1)) }, '›'),
-        h('button.btn.ghost', { onclick: () => load() }, '새로 고침')),
+    sectionHead('기간 집계',
+      h('div.date-nav.period-nav',
+        h('button.btn.ghost.icon', { 'aria-label': '한 달 앞 기간', title: '한 달 앞 기간', onclick: () => shift(-1) }, '‹'),
+        fromIn, h('span.period-sep', '~'), toIn,
+        h('button.btn.ghost.icon', { 'aria-label': '한 달 뒤 기간', title: '한 달 뒤 기간', onclick: () => shift(1) }, '›'),
+        h('button.btn.ghost', {
+          title: `지난달 ${PERIOD_DAY + 1}일 ~ 이번 달 ${PERIOD_DAY}일`,
+          onclick: () => { const p = defaultPeriod(); setPeriod(p.from, p.to); },
+        }, '기본 기간'),
+        h('button.btn.ghost', { onclick: () => setPeriod(fromIn.value, toIn.value) }, '새로 고침')),
       h('button.btn', { onclick: doExcel }, '엑셀로 받기'),
       h('button.btn', { onclick: doPrint }, '서명부 인쇄')),
     summary,
     tableBox,
-    h('p.muted.small', '평일 가운데 급식 없는 날을 뺀 날짜를 보여 줍니다. 그 밖의 날에 기록이 있으면 그 날도 함께 나옵니다. 금액은 체크할 때의 구분과 설정의 단가로 계산합니다.'));
+    h('p.muted.small', `처음에는 지난달 ${PERIOD_DAY + 1}일부터 이번 달 ${PERIOD_DAY}일까지 보여 줍니다. 시작일과 끝나는 날도 기간에 들어갑니다. ‹ ›를 누르면 기간이 한 달씩 옮겨 갑니다. 평일 가운데 급식 없는 날을 뺀 날짜를 보여 주고, 그 밖의 날에 기록이 있으면 그 날도 함께 나옵니다. 금액은 체크할 때의 구분과 설정의 단가로 계산합니다.`));
 
-  function setMonth(v) { ym = v; load(); }
+  function pick() {
+    // 날짜를 자판으로 칠 때는 한 칸마다 바뀌므로 잠깐 기다렸다가 센다
+    clearTimeout(pickTimer);
+    pickTimer = setTimeout(() => setPeriod(fromIn.value, toIn.value), 400);
+  }
+
+  function shift(delta) { setPeriod(shiftMonthDate(from, delta), shiftMonthDate(to, delta)); }
+
+  function setPeriod(f, t) {
+    clearTimeout(pickTimer);
+    fromIn.value = f;
+    toIn.value = t;
+    problem = periodError(f, t);
+    if (problem) { seq += 1; loading = false; draw(); return; }
+    from = f;
+    to = t;
+    try { sessionStorage.setItem(PERIOD_KEY, JSON.stringify({ from, to })); } catch { /* 저장 못 해도 화면은 그대로 */ }
+    load();
+  }
 
   async function load() {
-    const [y, m] = ym.split('-');
-    label.textContent = `${y}년 ${Number(m)}월`;
+    const my = ++seq;
     loading = true;
     draw();
+    let got = [];
     try {
-      meals = await store.getMealsInRange(`${ym}-01`, `${ym}-31`);
+      got = await store.getMealsInRange(from, to);
     } catch (e) {
-      meals = [];
       toast(friendlyError(e), 'error');
     }
+    if (my !== seq) return; // 그사이 기간을 또 바꿨다
+    meals = got;
     loading = false;
     draw();
   }
 
-  function model() { return buildMonth(ym, meals, state.staff, state.settings); }
+  function model() { return buildPeriod(from, to, meals, state.staff, state.settings); }
 
   function draw() {
+    if (problem) { put(summary); put(tableBox, h('p.empty', problem)); return; }
     if (loading) { put(tableBox, h('p.muted', '불러오는 중')); put(summary); return; }
     const md = model();
     const s = state.settings;
-    put(summary, 
+    put(summary,
+      h('p.period', `${dateLabel(from, true)} ~ ${dateLabel(to, from.slice(0, 4) !== to.slice(0, 4))}`),
       ...md.typeKeys.filter((t) => TYPE_KEYS.includes(t) || md.totals[t].count).map((t) => h('p',
         h('span.type-dot', { dataset: { type: t } }, TYPES[t] || t),
         ` ${md.totals[t].people}명, ${md.totals[t].count}회, ${won(md.totals[t].amount)}`,
@@ -473,13 +521,13 @@ function sectionMonth(el, { store, state }) {
           : null;
       })());
 
-    if (!md.rows.length) { put(tableBox, h('p.empty', '이 달에는 기록이 없습니다.')); return; }
+    if (!md.rows.length) { put(tableBox, h('p.empty', '이 기간에는 기록이 없습니다.')); return; }
     const today = todayStr();
     put(tableBox, h('table.tbl.month-tbl',
       h('thead', h('tr',
         h('th.sticky', '이름'),
-        md.days.map((d) => h('th.day', { class: (d === today ? 'today' : '') + (isWeekend(d) ? ' weekend' : '') },
-          String(Number(d.slice(8))), h('small', dateLabel(d).slice(-2, -1)))),
+        md.days.map((d, i) => h('th.day', { class: (d === today ? 'today' : '') + (isWeekend(d) ? ' weekend' : '') },
+          dayHeadText(md.days, i), h('small', dateLabel(d).slice(-2, -1)))),
         h('th.num', '횟수'), h('th.num', '금액'))),
       h('tbody', md.typeKeys.flatMap((t) => {
         const rows = md.rows.filter((r) => r.type === t);
@@ -504,19 +552,26 @@ function sectionMonth(el, { store, state }) {
         h('td.num', won(md.totals.all.amount))))));
   }
 
+  function ready() {
+    if (problem) { toast(problem, 'error'); return false; }
+    if (loading) { toast('기록을 불러오는 중입니다. 잠시 뒤에 다시 누르세요.'); return false; }
+    return true;
+  }
   async function doExcel() {
-    try { await downloadMonthXlsx(ym, model(), meals, state.settings); } catch (e) { toast('엑셀 파일을 만들지 못했습니다. ' + (e.message || ''), 'error'); }
+    if (!ready()) return;
+    try { await downloadPeriodXlsx(from, to, model(), meals, state.settings); } catch (e) { toast('엑셀 파일을 만들지 못했습니다. ' + (e.message || ''), 'error'); }
   }
   async function doPrint() {
+    if (!ready()) return;
     let signs = {};
     if (meals.some((m) => m.signed)) {
-      try { signs = await store.getSignsInRange(`${ym}-01`, `${ym}-31`); } catch (e) { toast(friendlyError(e), 'error'); }
+      try { signs = await store.getSignsInRange(from, to); } catch (e) { toast(friendlyError(e), 'error'); }
     }
-    printMonthly({ ym, md: model(), settings: state.settings, signs });
+    printPeriod({ from, to, md: model(), settings: state.settings, signs });
   }
 
   load();
-  return { update: draw };
+  return { update: draw, cleanup: () => { clearTimeout(pickTimer); seq += 1; } };
 }
 
 // ── 설정 ─────────────────────────────────────────────
