@@ -1,12 +1,10 @@
 // 월별 집계 계산: 화면, 인쇄, 엑셀이 같이 쓴다
 import { daysOfMonth, isWeekend, TYPE_KEYS, TYPE_INFO, byName, isWalkInId } from './util.js';
 
-/** 1회 단가. 비워 둔 구분은 맨 위 구분의 단가를 따른다. (설정은 applyTypes로 이미 반영됨) */
+/** 1회 단가. 구분마다 따로 정하고, 비워 둔 구분은 0원이다. (설정은 applyTypes로 이미 반영됨) */
 export function priceOf(_settings, type) {
-  const first = TYPE_INFO[TYPE_KEYS[0]];
-  const base = first && first.price != null ? first.price : 0;
   const t = TYPE_INFO[type];
-  return t && t.price != null ? t.price : base;
+  return t && t.price != null ? t.price : 0;
 }
 
 /**

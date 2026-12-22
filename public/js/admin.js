@@ -466,7 +466,12 @@ function sectionMonth(el, { store, state }) {
         ` ${md.totals[t].people}명, ${md.totals[t].count}회, ${won(md.totals[t].amount)}`,
         h('span.muted', ` (1회 ${won(priceOf(s, t))})`))),
       h('p.total', `합계 ${md.totals.all.count}회, ${won(md.totals.all.amount)}`),
-      !TYPE_KEYS.some((t) => priceOf(s, t)) ? h('p.muted.small', '단가를 넣으면 금액이 계산됩니다. 설정의 구분과 단가에서 정하세요.') : null);
+      (() => {
+        const missing = TYPE_KEYS.filter((t) => TYPE_INFO[t].price == null);
+        return missing.length
+          ? h('p.muted.small', `${missing.map((t) => TYPES[t]).join(', ')} 단가가 비어 있어 0원으로 계산합니다. 설정의 구분과 단가에서 정하세요.`)
+          : null;
+      })());
 
     if (!md.rows.length) { put(tableBox, h('p.empty', '이 달에는 기록이 없습니다.')); return; }
     const today = todayStr();
@@ -563,7 +568,6 @@ function sectionSettings(el, { store, state, user }) {
 
   function drawTypes() {
     const live = draft.filter((t) => !t.removed);
-    const first = live[0];
     const counts = {};
     for (const s of state.staff) if (s.active !== false) counts[s.type] = (counts[s.type] || 0) + 1;
     const move = (t, dir) => {
@@ -594,7 +598,7 @@ function sectionSettings(el, { store, state, user }) {
           h('td', h('input.cell.price', {
             type: 'number', min: 0, step: 10, inputmode: 'numeric', 'aria-label': `${t.label} 1회 단가`,
             value: t.price == null ? '' : String(t.price),
-            placeholder: t === first ? '0' : `비우면 ${first.label}와 같음`,
+            placeholder: '단가 입력',
             oninput: (e) => { t.price = e.target.value === '' ? null : Number(e.target.value) || 0; markTypes(); },
           })),
           h('td', h('label.check.inline', h('input', {
@@ -669,7 +673,7 @@ function sectionSettings(el, { store, state, user }) {
       h('div.panel-head',
         h('h3', '구분(체크 화면의 탭)과 단가'),
         h('button.btn.small', { onclick: addType }, '구분 추가')),
-      h('p.muted.small', '탭 이름, 순서, 색, 1회 단가를 바꿀 수 있습니다. 단가를 비워 두면 맨 위 구분의 단가를 따릅니다. "이름 적기"를 켠 탭에는 명단에 없는 사람(1일 식권을 산 외부인 등)이 이름을 적고 기록하는 버튼이 생깁니다. 사람마다 구분을 바꾸려면 명단 화면의 구분 칸을 바꾸세요.'),
+      h('p.muted.small', '탭 이름, 순서, 색, 1회 단가를 바꿀 수 있습니다. 단가는 탭마다 따로 정하고, 비워 둔 탭은 0원으로 계산합니다. "이름 적기"를 켠 탭에는 명단에 없는 사람(1일 식권을 산 외부인 등)이 이름을 적고 기록하는 버튼이 생깁니다. 사람마다 구분을 바꾸려면 명단 화면의 구분 칸을 바꾸세요.'),
       h('div.tbl-wrap', typesBox),
       h('div.panel-foot', typesUndo, typesSave)),
 
