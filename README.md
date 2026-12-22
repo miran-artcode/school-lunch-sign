@@ -2,6 +2,9 @@
 
 급식실 입구 태블릿에서 교직원이 자기 이름을 눌러 급식을 기록하는 웹앱입니다. 매달 명단을 출력해 서명 종이를 바꾸고 횟수를 세던 일을 대신합니다. Firebase(Google Cloud)의 Hosting, Firestore, Authentication으로 돌아갑니다.
 
+- 앱: https://school-lunch-sign.web.app
+- 체험(예시 명단, 브라우저에만 저장): https://school-lunch-sign.web.app/?demo
+
 ## 쓰는 방법
 
 **체크 화면(태블릿)**

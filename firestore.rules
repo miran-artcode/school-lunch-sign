@@ -39,7 +39,8 @@ service cloud.firestore {
     }
 
     match /users/{email} {
-      allow read: if signedIn() && (email == myEmail() || isAdmin());
+      allow get: if signedIn() && (email == myEmail() || isAdmin());
+      allow list: if isAdmin();
       // 첫 관리자 등록: meta/setup과 같은 묶음으로만 가능
       allow create: if signedIn()
         && email == myEmail()
