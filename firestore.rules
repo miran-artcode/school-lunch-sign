@@ -3,7 +3,7 @@ rules_version = '2';
 // 교직원 급식 확인 앱 보안 규칙
 // - users/{이메일} 문서가 있는 계정만 명단을 보고 체크할 수 있다(role: 'admin' | 'kiosk').
 // - 명단, 설정, 계정은 관리자만 바꾼다.
-// - 체크 태블릿은 기록을 만들 수 있고, 만든 지 5분 안에만 취소할 수 있다. 취소하면 확인·취소 시각이 cancels에 남는다.
+// - 체크 태블릿은 기록을 만들 수 있고, 만든 지 10분 안에만 취소할 수 있다. 취소하면 확인·취소 시각이 cancels에 남는다.
 // - 첫 관리자는 meta/setup 문서가 없을 때 한 번만 스스로 등록할 수 있다.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -27,7 +27,7 @@ service cloud.firestore {
       return /databases/$(database)/documents/meta/setup;
     }
     function withinCancelWindow(checkedAt) {
-      return request.time < checkedAt + duration.value(5, 'm');
+      return request.time < checkedAt + duration.value(10, 'm');
     }
 
     // 최초 설정 여부(로그인 전 화면 고르기에 쓴다)

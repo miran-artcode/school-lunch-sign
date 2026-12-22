@@ -192,7 +192,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .k-cho-btn[aria-pressed=true] { background: var(--ink); color: #fff; box-shadow: none; }
 
 /* 명부: 흰 종이 한 장을 가는 선으로 나눈다. 칸마다 오른쪽·아래에 선을 긋고 바깥 끝은 종이 둘레가 덮는다. */
-.k-body { flex: 1; padding: 16px 32px 12px; }
+.k-body { flex: 1; display: flex; flex-direction: column; padding: 16px 32px 12px; }
 .k-grid {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: 1px;
   background: var(--surface); border-radius: 18px; overflow: hidden;
@@ -222,8 +222,17 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .k-log-row.live { color: var(--seal); font-weight: 600; }
 .k-log-time { font-variant-numeric: tabular-nums; }
 /* 명단 아래 빈칸의 밥 캐릭터: 통통 튀고, 손 흔들고, 눈 깜빡이고, 말풍선이 둥실 */
-.k-mascot { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 40px 0 8px; pointer-events: none; user-select: none; -webkit-user-select: none; }
-.rice-fig { width: 168px; flex: none; }
+/* 명단 아래 남은 빈칸을 다 차지하고, 캐릭터는 그 바닥에 선다.
+   크기는 빈칸 높이(--room, kiosk.js가 잰다)에 맞춘다(최소 120px, 최대 340px). */
+.k-mascot {
+  --fig: clamp(120px, calc(var(--room, 200px) - 24px), 340px);
+  flex: 1 1 0; min-height: 170px;
+  display: flex; align-items: flex-end; justify-content: center; gap: 12px; padding: 16px 0 4px;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+.k-mascot[hidden] { display: none; }
+.rice-fig { flex: none; height: var(--fig); aspect-ratio: 178 / 156; }
+.rice-fig .rice-svg { height: 100%; }
 .rice-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .rice-body { fill: #FFFFFF; stroke: #3B342E; stroke-width: 3.2; stroke-linejoin: round; }
 .rice-grains ellipse { fill: #F1ECE1; }
@@ -251,10 +260,11 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 @keyframes rice-sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-10deg); } }
 @keyframes rice-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 .rice-bubble {
-  position: relative; align-self: flex-start; margin-top: 4px;
-  padding: 12px 22px; border-radius: 24px;
+  /* 캐릭터 머리 높이에 맞추고, 글자도 캐릭터 크기를 따라 커진다 */
+  position: relative; align-self: flex-end; margin-bottom: calc(var(--fig) * .5);
+  padding: .48em .9em; border-radius: 1em;
   background: #FFFFFF; box-shadow: 0 0 0 2.5px #3B342E, 0 6px 16px -8px rgba(23, 32, 43, .35);
-  font-family: var(--font); font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink);
+  font-family: var(--font); font-size: clamp(20px, calc(var(--fig) * .1), 34px); font-weight: 700; letter-spacing: -0.02em; color: var(--ink);
   white-space: nowrap; transform-origin: left bottom;
   animation: rice-bubble 2.6s ease-in-out infinite;
 }

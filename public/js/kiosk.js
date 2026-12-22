@@ -109,6 +109,9 @@ export function renderKiosk(root, { store, user, go }) {
   const gridEl = h('div.k-grid');
   const blockEl = h('div.k-block', { hidden: true });
   const mascotEl = riceMascot();
+  // 명단 아래 남은 빈칸의 높이를 재서 캐릭터 크기를 맞춘다
+  const roomObs = new ResizeObserver(([e]) => mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px'));
+  roomObs.observe(mascotEl);
   const view = h('div.kiosk',
     h('header.k-head',
       h('div.k-head-main', titleEl),
@@ -434,6 +437,7 @@ export function renderKiosk(root, { store, user, go }) {
   }
 
   return () => {
+    roomObs.disconnect();
     unsubStaff(); unsubSettings(); unsubMeals(); unsubCancels();
     clearInterval(timer);
     clearTimeout(resetTimer);
