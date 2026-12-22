@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#F3F5F2"/>
+  <g transform="rotate(-12 256 256)" fill="none" stroke="#C4302B">
+    <circle cx="256" cy="256" r="178" stroke-width="22"/>
+    <circle cx="256" cy="256" r="146" stroke-width="7"/>
+  </g>
+  <g transform="rotate(-12 256 256)" fill="#C4302B" font-family="'IBM Plex Sans KR','Malgun Gothic','Apple SD Gothic Neo',sans-serif" font-weight="700" font-size="118" text-anchor="middle">
+    <text x="256" y="236">급</text>
+    <text x="256" y="356">식</text>
+  </g>
+</svg>

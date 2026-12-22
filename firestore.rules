@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// 교직원 급식 확인 앱 보안 규칙
+// - users/{이메일} 문서가 있는 계정만 명단을 보고 체크할 수 있다(role: 'admin' | 'kiosk').
+// - 명단, 설정, 계정은 관리자만 바꾼다.
+// - 체크 태블릿은 기록을 만들 수 있고, 만든 지 5분 안에만 취소할 수 있다.
+// - 첫 관리자는 meta/setup 문서가 없을 때 한 번만 스스로 등록할 수 있다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function userPath(email) {
+      return /databases/$(database)/documents/users/$(email);
+    }
+    function isMember() {
+      return signedIn() && exists(userPath(myEmail()));
+    }
+    function isAdmin() {
+      return isMember() && get(userPath(myEmail())).data.role == 'admin';
+    }
+    function setupPath() {
+      return /databases/$(database)/documents/meta/setup;
+    }
+    function withinCancelWindow(checkedAt) {
+      return request.time < checkedAt + duration.value(5, 'm');
+    }
+
+    // 최초 설정 여부(로그인 전 화면 고르기에 쓴다)
+    match /meta/setup {
+      allow read: if true;
+      allow create: if signedIn()
+        && !exists(setupPath())
+        && getAfter(userPath(myEmail())).data.role == 'admin';
+    }
+
+    match /users/{email} {
+      allow read: if signedIn() && (email == myEmail() || isAdmin());
+      // 첫 관리자 등록: meta/setup과 같은 묶음으로만 가능
+      allow create: if signedIn()
+        && email == myEmail()
+        && request.resource.data.role == 'admin'
+        && !exists(setupPath())
+        && existsAfter(setupPath());
+      allow create, update: if isAdmin()
+        && request.resource.data.role in ['admin', 'kiosk'];
+      allow delete: if isAdmin() && email != myEmail();
+    }
+
+    match /settings/{id} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    match /staff/{id} {
+      allow read: if isMember();
+      allow write: if isAdmin()
+        && (request.resource == null || (
+          request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.type in ['teacher', 'lecturer']));
+    }
+
+    // 문서 ID = 날짜_교직원ID → 같은 날 같은 사람은 한 번만
+    match /meals/{id} {
+      allow read: if isMember();
+      allow create: if isMember()
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && id == request.resource.data.date + '_' + request.resource.data.staffId
+        && request.resource.data.type in ['teacher', 'lecturer']
+        && request.resource.data.checkedAt == request.time
+        && (isAdmin() || request.resource.data.by == 'kiosk');
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isMember() && withinCancelWindow(resource.data.checkedAt));
+    }
+
+    // 서명 이미지(식사 기록과 같은 ID). 관리자만 본다.
+    match /signs/{id} {
+      allow read: if isAdmin();
+      allow create: if isMember()
+        && existsAfter(/databases/$(database)/documents/meals/$(id))
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 200000;
+      allow delete: if isAdmin()
+        || (isMember() && withinCancelWindow(get(/databases/$(database)/documents/meals/$(id)).data.checkedAt));
+    }
+  }
+}
