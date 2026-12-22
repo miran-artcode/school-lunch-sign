@@ -5,24 +5,24 @@
    - 구분(교사, 직원 등) 색은 탭과 눌렀을 때 칸 바탕에만 쓴다. */
 
 :root {
-  --paper: #F2F3EF;
+  --paper: #F8F9F6;
   --surface: #FFFFFF;
-  --well: #E7E9E4;
+  --well: #ECEEE9;
   --ink: #17202B;
   --ink-2: #4A5461;
   --ink-3: #868F9A;
   --steel: #D3D8D8;
   --steel-2: #E5E7E3;
-  --done: #F6F7F4;
-  --seal: #C8302A;
+  --done: #F7F8F5;
+  --seal: #D3352E;
   --seal-deep: #A8251F;
   --seal-tint: #FBEBE8;
-  --teacher: #27477A;
-  --teacher-tint: #E6ECF5;
-  --lecturer: #2C6A4E;
-  --lecturer-tint: #E3F0E9;
-  --employee: #85561A;
-  --employee-tint: #F4ECDD;
+  --teacher: #2F5FA8;
+  --teacher-tint: #E5EEFC;
+  --lecturer: #2B8059;
+  --lecturer-tint: #E1F4E9;
+  --employee: #A8651A;
+  --employee-tint: #FCF0DE;
   --warn-bg: #FFF2D2;
   --warn-ink: #664500;
   --edge: 0 0 0 1px rgba(23, 32, 43, .07);
@@ -50,7 +50,7 @@ h1, h2, h3, h4, p { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 3px solid rgba(39, 71, 122, .45); outline-offset: 2px; }
+:focus-visible { outline: 3px solid rgba(47, 95, 168, .45); outline-offset: 2px; }
 
 .boot { min-height: 100dvh; display: grid; place-items: center; color: var(--ink-3); }
 .muted { color: var(--ink-3); }
@@ -69,7 +69,7 @@ input[type=search], input[type=date], select, textarea {
   transition: border-color .15s, box-shadow .15s;
 }
 textarea { height: auto; padding: 11px 13px; line-height: 1.6; resize: vertical; }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--teacher); box-shadow: 0 0 0 4px rgba(39, 71, 122, .12); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--teacher); box-shadow: 0 0 0 4px rgba(47, 95, 168, .12); }
 input::placeholder, textarea::placeholder { color: #A9B0B8; }
 input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); margin: 0; }
 
@@ -222,6 +222,11 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .k-log-row.out { color: var(--ink-2); }
 .k-log-row.live { color: var(--seal); font-weight: 600; }
 .k-log-time { font-variant-numeric: tabular-nums; }
+/* 밥 이모티콘: 제목 앞, 기록된 시각 앞 */
+.k-rice { font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; font-weight: 400; letter-spacing: 0; }
+.k-title .k-rice { margin-right: .3em; }
+.k-name-time .k-rice, .k-log-row .k-rice { margin-right: 3px; font-size: .95em; }
+.a-brand .k-rice { margin-right: .3em; }
 /* 이름 칸 도장: 이름 위에 겹쳐 찍힌 것처럼 */
 .k-stamp {
   position: absolute; top: 8px; right: 8px;

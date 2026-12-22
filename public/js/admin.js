@@ -31,7 +31,7 @@ export function renderAdmin(root, ctx) {
   const main = h('main.a-main');
   root.append(h('div.admin',
     h('header.a-head',
-      h('div.a-brand', h('strong', '급식 관리'), titleEl),
+      h('div.a-brand', h('strong', h('span.k-rice', { 'aria-hidden': 'true' }, '🍚'), '급식 관리'), titleEl),
       nav,
       h('div.a-head-actions',
         h('button.btn.primary', { onclick: () => go('#kiosk') }, '체크 화면 열기'),

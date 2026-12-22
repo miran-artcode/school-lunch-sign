@@ -8,12 +8,12 @@ const timeFmt = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, hour: '2-digit'
 // 관리자가 설정에서 이름, 순서, 색, 단가를 바꾼다(settings.types).
 // 아래 TYPES, TYPE_KEYS, TYPE_INFO는 설정이 바뀔 때 applyTypes가 그 자리에서 고쳐 쓴다.
 export const TYPE_COLORS = [
-  { key: 'navy', label: '남색', c: '#27477A', t: '#E6ECF5' },
-  { key: 'umber', label: '갈색', c: '#85561A', t: '#F4ECDD' },
-  { key: 'green', label: '녹색', c: '#2C6A4E', t: '#E3F0E9' },
-  { key: 'plum', label: '자주', c: '#6A3B6C', t: '#F1E8F1' },
-  { key: 'teal', label: '청록', c: '#1D5E6A', t: '#E1EFF1' },
-  { key: 'slate', label: '회색', c: '#4B5563', t: '#ECEEF1' },
+  { key: 'navy', label: '남색', c: '#2F5FA8', t: '#E5EEFC' },
+  { key: 'umber', label: '갈색', c: '#A8651A', t: '#FCF0DE' },
+  { key: 'green', label: '녹색', c: '#2B8059', t: '#E1F4E9' },
+  { key: 'plum', label: '자주', c: '#95509A', t: '#F8E9F8' },
+  { key: 'teal', label: '청록', c: '#1C7684', t: '#DEF2F4' },
+  { key: 'slate', label: '회색', c: '#56616F', t: '#EDF0F4' },
 ];
 export const DEFAULT_TYPES = [
   { id: 'teacher', label: '교사', color: 'navy' },
@@ -83,7 +83,6 @@ export function typeCountText(list) {
   return keys.map((t) => [t, list.filter((x) => x.type === t).length])
     .filter(([, n]) => n).map(([t, n]) => `${TYPES[t] || t} ${n}명`).join(', ');
 }
-export const CANCEL_MINUTES = 5;
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 /** 서울 시간 기준 'YYYY-MM-DD' */
