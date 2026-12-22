@@ -8,6 +8,24 @@
     ],
     "headers": [
       {
+        "source": "/",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/kiosk",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
         "source": "**/*.@(html|js|css|webmanifest)",
         "headers": [
           {
@@ -36,7 +54,14 @@
         "destination": "/index.html"
       }
     ],
-    "trailingSlash": false
+    "trailingSlash": false,
+    "redirects": [
+      {
+        "source": "/kiosk/",
+        "destination": "/kiosk",
+        "type": 301
+      }
+    ]
   },
   "firestore": {
     "rules": "firestore.rules",
