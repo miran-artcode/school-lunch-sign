@@ -239,3 +239,9 @@ boot().catch((e) => {
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('/sw.js').catch(() => { /* 지원 안 하는 환경이면 그냥 둔다 */ });
 }
+
+// 기기 저장 공간이 모자랄 때 크롬이 이 앱의 보관 데이터(아직 올라가지 않은 기록 포함)를 지우지 않게 고정을 요청한다.
+// 홈 화면에 설치한 앱이면 크롬이 묻지 않고 허락한다. 설치한 뒤에도 적용되도록 열 때마다 요청한다.
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => {});
+}

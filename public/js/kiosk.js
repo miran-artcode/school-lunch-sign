@@ -409,8 +409,18 @@ export function renderKiosk(root, { store }) {
   // ── 메뉴 ──
   function openMenu() {
     const fs = !!document.fullscreenElement;
+    // 보관 데이터가 크롬 자동 정리에서 빠져 있는지 보여 준다(app.js가 열 때마다 고정을 요청함)
+    const keepEl = h('p.muted');
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().then((ok) => {
+        keepEl.textContent = ok
+          ? '기기 보관: 고정됨. 크롬이 저장 공간 정리로 지우지 않습니다.'
+          : '기기 보관: 고정 안 됨. 크롬 메뉴의 "홈 화면에 추가"로 설치한 뒤 그 아이콘으로 여세요.';
+      }).catch(() => {});
+    }
     const close = openModal(h('div.k-menu-panel',
       h('h2', '메뉴'),
+      keepEl,
       document.fullscreenEnabled ? h('button.btn.block', {
         onclick: async () => {
           close();
