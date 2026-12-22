@@ -301,8 +301,8 @@ export function renderKiosk(root, { store, user, go }) {
   // ── 이름 적고 기록(외부인 등) ──
   function openWalkIn(type) {
     if (busy) return;
-    const nameIn = h('input', { type: 'text', maxlength: 20, required: true, autocomplete: 'off', 'aria-label': '이름' });
-    const memoIn = h('input', { type: 'text', maxlength: 30, autocomplete: 'off', placeholder: '예: 학부모, 실습생, 업체', 'aria-label': '소속이나 용무' });
+    const nameIn = h('input', { type: 'text', inputmode: 'text', enterkeyhint: 'done', maxlength: 20, required: true, autocomplete: 'off', 'aria-label': '이름' });
+    const memoIn = h('input', { type: 'text', inputmode: 'text', enterkeyhint: 'done', maxlength: 30, autocomplete: 'off', placeholder: '예: 학부모, 실습생, 업체', 'aria-label': '소속이나 용무' });
     const close = openModal(h('form.k-walkin-form', {
       onsubmit: (e) => {
         e.preventDefault();
@@ -318,7 +318,9 @@ export function renderKiosk(root, { store, user, go }) {
     h('div.modal-actions',
       h('button.btn.ghost', { type: 'button', onclick: () => close() }, '닫기'),
       h('button.btn.primary', { type: 'submit' }, '기록'))));
-    setTimeout(() => nameIn.focus(), 50);
+    // 태블릿 화면 키보드가 바로 뜨도록 버튼을 누른 그 순간에 이름 칸을 고른다.
+    // 잠시 뒤(setTimeout)에 고르면 태블릿 브라우저가 키보드를 띄우지 않는다.
+    nameIn.focus();
   }
 
   // ── 누르기 ──
