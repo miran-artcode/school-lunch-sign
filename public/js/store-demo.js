@@ -1,11 +1,12 @@
 // 체험 모드 저장소: 이 브라우저(localStorage)에만 저장한다. Firebase와 같은 함수 구성.
 import { todayStr, shiftDate, isWeekend } from './util.js';
 
-const KEY = 'lunch-demo-v1';
+const KEY = 'lunch-demo-v2';
 const SAMPLE_TEACHERS = ['강다은', '고민수', '권하늘', '김가영', '김민지', '김서연', '김태호', '남궁윤', '노은비', '류진우',
   '문소희', '박준영', '박지현', '배수아', '서동현', '송유진', '신재훈', '안예린', '오세훈', '유하린', '윤성민', '이도윤',
   '이수빈', '이정훈', '임채원', '장미란', '전우진', '정다인', '조현수', '최윤서', '최지훈', '한가람', '허민경', '홍석진', '황보람'];
 const SAMPLE_LECTURERS = ['구본혁', '나연주', '마서영', '백승우', '양지민', '편하은'];
+const SAMPLE_EMPLOYEES = [['도경민', '행정실'], ['변수정', '행정실'], ['성기철', '시설'], ['염미선', '조리'], ['진영숙', '조리']];
 
 function uid() {
   return Math.random().toString(36).slice(2, 10);
@@ -15,6 +16,7 @@ function seed() {
   const staff = [
     ...SAMPLE_TEACHERS.map((name) => ({ id: uid(), name, type: 'teacher', memo: '', active: true })),
     ...SAMPLE_LECTURERS.map((name) => ({ id: uid(), name, type: 'lecturer', memo: name === '양지민' ? '방과후' : '', active: true })),
+    ...SAMPLE_EMPLOYEES.map(([name, memo]) => ({ id: uid(), name, type: 'employee', memo, active: true })),
   ];
   staff.find((s) => s.name === '김민지').memo = '영어';
   staff.push({ id: uid(), name: '김민지', type: 'teacher', memo: '수학', active: true });
@@ -39,7 +41,7 @@ function seed() {
     staff,
     meals,
     signs: {},
-    settings: { title: '교직원 급식 (체험)', priceTeacher: 5500, priceLecturer: 5500, signRequired: false, noMealDays: [] },
+    settings: { title: '교직원 급식 (체험)', priceTeacher: 5500, priceEmployee: null, priceLecturer: null, signRequired: false, noMealDays: [] },
     users: [{ email: 'admin@school.kr', role: 'admin' }, { email: 'tablet1@kiosk.example.com', role: 'kiosk' }],
   };
 }

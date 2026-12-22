@@ -70,7 +70,7 @@ export function createFirebaseStore(config) {
         b.set(doc(db, 'meta', 'setup'), { by: email, at: serverTimestamp() });
         await b.commit();
         await setDoc(doc(db, 'settings', 'main'), {
-          title: title || '교직원 급식', priceTeacher: 0, priceLecturer: 0, signRequired: false, noMealDays: [],
+          title: title || '교직원 급식', priceTeacher: 0, priceEmployee: null, priceLecturer: null, signRequired: false, noMealDays: [],
         }, { merge: true });
       } finally {
         paused = false;

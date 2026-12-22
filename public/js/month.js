@@ -1,11 +1,13 @@
 // 월별 집계 계산: 화면, 인쇄, 엑셀이 같이 쓴다
 import { daysOfMonth, isWeekend, TYPE_KEYS, byName } from './util.js';
 
+// 구분별 단가 칸. 교사 외 구분은 비워 두면 교사 단가를 따른다.
+export const PRICE_FIELD = { teacher: 'priceTeacher', employee: 'priceEmployee', lecturer: 'priceLecturer' };
+
 export function priceOf(settings, type) {
   const t = Number(settings.priceTeacher) || 0;
-  if (type !== 'lecturer') return t;
-  const l = settings.priceLecturer;
-  return l == null || l === '' ? t : Number(l) || 0;
+  const v = type === 'teacher' ? null : settings[PRICE_FIELD[type]];
+  return v == null || v === '' ? t : Number(v) || 0;
 }
 
 /**

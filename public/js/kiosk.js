@@ -1,6 +1,6 @@
 // 급식실 입구 태블릿 화면: 이름을 누르면 오늘 식사가 기록된다
 import {
-  h, todayStr, timeStr, dateLabel, TYPES, CANCEL_MINUTES, CHO_FILTERS, initialOf, byName,
+  h, todayStr, timeStr, dateLabel, TYPES, TYPE_KEYS, CANCEL_MINUTES, CHO_FILTERS, initialOf, byName,
   toast, confirmBox, openModal, friendlyError,
 } from './util.js';
 import { openSignPad } from './signpad.js';
@@ -23,7 +23,8 @@ export function renderKiosk(root, { store, user, go }) {
   let meals = new Map(); // staffId → meal
   let pending = false;
   let date = todayStr();
-  let tab = localStorage.getItem('kiosk-tab') === 'lecturer' ? 'lecturer' : 'teacher';
+  const savedTab = localStorage.getItem('kiosk-tab');
+  let tab = TYPE_KEYS.includes(savedTab) ? savedTab : 'teacher';
   let cho = null;
   let busy = false;
   let skipNoMeal = false;
@@ -37,7 +38,7 @@ export function renderKiosk(root, { store, user, go }) {
   const netEl = h('p.k-net', { hidden: true });
   const tabBtns = {};
   const tabsEl = h('nav.k-tabs', { role: 'tablist', 'aria-label': '구분' },
-    ['teacher', 'lecturer'].map((t) => {
+    TYPE_KEYS.map((t) => {
       tabBtns[t] = h('button.k-tab', {
         role: 'tab', dataset: { type: t },
         onclick: () => { tab = t; cho = null; localStorage.setItem('kiosk-tab', t); draw(); },
@@ -101,7 +102,6 @@ export function renderKiosk(root, { store, user, go }) {
     titleEl.textContent = title;
     document.title = title;
     dateEl.textContent = dateLabel(date);
-    view.dataset.tab = tab;
 
     const offline = !navigator.onLine;
     netEl.hidden = !(offline || pending);
@@ -109,11 +109,18 @@ export function renderKiosk(root, { store, user, go }) {
       ? '인터넷 연결이 끊겼습니다. 체크는 이 태블릿에 보관했다가 연결되면 올립니다.'
       : '기록을 올리는 중입니다.';
 
-    for (const t of ['teacher', 'lecturer']) {
+    // 명단에 없는 구분의 탭은 숨긴다(직원을 따로 체크하지 않는 학교 등)
+    const used = TYPE_KEYS.filter((t) => staff.some((s) => s.type === t));
+    const shownTabs = used.length ? used : ['teacher'];
+    const cur = shownTabs.includes(tab) ? tab : shownTabs[0];
+    view.dataset.tab = cur;
+    tabsEl.style.setProperty('--tabs', String(shownTabs.length));
+    for (const t of TYPE_KEYS) {
       const all = staff.filter((s) => s.type === t);
       const ate = all.filter((s) => meals.has(s.id)).length;
       const b = tabBtns[t];
-      b.setAttribute('aria-selected', String(t === tab));
+      b.hidden = !shownTabs.includes(t);
+      b.setAttribute('aria-selected', String(t === cur));
       b.replaceChildren(h('span.k-tab-name', TYPES[t]), h('span.k-tab-count', `${ate} / ${all.length}`));
     }
 
@@ -130,7 +137,7 @@ export function renderKiosk(root, { store, user, go }) {
       return;
     }
 
-    const list = staff.filter((s) => s.type === tab);
+    const list = staff.filter((s) => s.type === cur);
 
     // 초성
     if (list.length > CHO_THRESHOLD) {
@@ -150,7 +157,7 @@ export function renderKiosk(root, { store, user, go }) {
     if (!shown.length) {
       gridEl.replaceChildren(h('p.k-empty', list.length
         ? '이 글자로 시작하는 이름이 없습니다.'
-        : `${TYPES[tab]} 명단이 비어 있습니다. 관리 화면의 명단에서 등록하세요.`));
+        : `${TYPES[cur]} 명단이 비어 있습니다. 관리 화면의 명단에서 등록하세요.`));
       return;
     }
     gridEl.replaceChildren(...shown.map(nameCell));

@@ -4,8 +4,14 @@ const TZ = 'Asia/Seoul';
 const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 const timeFmt = new Intl.DateTimeFormat('ko-KR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
 
-export const TYPES = { teacher: '교사', lecturer: '강사' };
-export const TYPE_KEYS = ['teacher', 'lecturer'];
+export const TYPES = { teacher: '교사', employee: '직원', lecturer: '강사' };
+export const TYPE_KEYS = ['teacher', 'employee', 'lecturer'];
+
+/** 구분별 인원 문구: '교사 3명, 강사 2명'. 0명인 구분은 뺀다. */
+export function typeCountText(list) {
+  return TYPE_KEYS.map((t) => [t, list.filter((x) => x.type === t).length])
+    .filter(([, n]) => n).map(([t, n]) => `${TYPES[t]} ${n}명`).join(', ');
+}
 export const CANCEL_MINUTES = 5;
 export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 

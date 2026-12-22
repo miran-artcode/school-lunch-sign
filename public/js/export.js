@@ -1,5 +1,5 @@
 // 엑셀(.xlsx) 내려받기. SheetJS는 누를 때만 불러온다.
-import { TYPES, timeStr, dateLabel } from './util.js';
+import { TYPES, TYPE_KEYS, timeStr, dateLabel } from './util.js';
 import { priceOf } from './month.js';
 
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
@@ -23,8 +23,7 @@ export async function downloadMonthXlsx(ym, md, meals, settings) {
     ...rows,
     perDay,
     [],
-    ['교사', `${md.totals.teacher.people}명`, `${md.totals.teacher.count}회`, md.totals.teacher.amount],
-    ['강사', `${md.totals.lecturer.people}명`, `${md.totals.lecturer.count}회`, md.totals.lecturer.amount],
+    ...TYPE_KEYS.filter((t) => md.totals[t].count).map((t) => [TYPES[t], `${md.totals[t].people}명`, `${md.totals[t].count}회`, md.totals[t].amount]),
     ['합계', `${md.totals.all.people}명`, `${md.totals.all.count}회`, md.totals.all.amount],
   ]);
   sheet1['!cols'] = [{ wch: 6 }, { wch: 10 }, { wch: 10 }, ...md.days.map(() => ({ wch: 6 })), { wch: 6 }, { wch: 8 }, { wch: 10 }];
