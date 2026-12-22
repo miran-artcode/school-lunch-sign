@@ -11,6 +11,12 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { toEmail } from './util.js';
 
+const ROLE_WAIT_MS = 5000;
+const readLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const writeLocal = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* 저장 공간 없음 */ } };
+/** 실시간 구독이 끊겨도 화면은 마지막 상태로 둔다(콘솔에만 남김) */
+const quiet = (what) => (e) => console.warn(`[${what}]`, e && e.code, e && e.message);
+
 export function createFirebaseStore(config) {
   const app = initializeApp(config);
   const auth = getAuth(app);
@@ -20,7 +26,7 @@ export function createFirebaseStore(config) {
 
   const mealFrom = (d) => {
     const v = d.data({ serverTimestamps: 'estimate' });
-    return { id: d.id, ...v, checkedAt: v.checkedAt ? v.checkedAt.toDate() : new Date() };
+    return { id: d.id, ...v, checkedAt: v.checkedAt ? v.checkedAt.toDate() : new Date(), pending: d.metadata.hasPendingWrites };
   };
 
   let authCb = () => {};
@@ -29,9 +35,20 @@ export function createFirebaseStore(config) {
     if (paused) return;
     if (!u) return authCb(null);
     const email = (u.email || '').toLowerCase();
+    // 오프라인에서 다시 열 때를 위해 역할을 기기에 적어 둔다
+    const key = 'lunch-role:' + email;
+    const saved = readLocal(key);
+    const fresh = getDoc(doc(db, 'users', email)).then((snap) => {
+      const role = snap.exists() ? snap.data().role : null;
+      writeLocal(key, role);
+      return role;
+    });
     try {
-      const snap = await getDoc(doc(db, 'users', email));
-      authCb({ email, role: snap.exists() ? snap.data().role : null });
+      // 적어 둔 역할이 있으면 인터넷이 느려도 오래 기다리지 않는다
+      const role = saved
+        ? await Promise.race([fresh, new Promise((r) => setTimeout(() => r(saved), ROLE_WAIT_MS))]).catch(() => saved)
+        : await fresh;
+      authCb({ email, role });
     } catch (e) {
       authCb({ email, role: null, error: e });
     }
@@ -111,7 +128,7 @@ export function createFirebaseStore(config) {
 
     // ── 명단 ──
     watchStaff(cb) {
-      return onSnapshot(collection(db, 'staff'), (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
+      return onSnapshot(collection(db, 'staff'), (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))), quiet('staff'));
     },
     addStaff(list) {
       const b = writeBatch(db);
@@ -128,7 +145,7 @@ export function createFirebaseStore(config) {
     // ── 식사 기록 ──
     watchMealsByDate(date, cb) {
       const q = query(collection(db, 'meals'), where('date', '==', date));
-      return onSnapshot(q, { includeMetadataChanges: true }, (s) => cb(s.docs.map(mealFrom), s.metadata.hasPendingWrites));
+      return onSnapshot(q, { includeMetadataChanges: true }, (s) => cb(s.docs.map(mealFrom), s.metadata.hasPendingWrites), quiet('meals'));
     },
     async getMealsInRange(from, to) {
       const q = query(collection(db, 'meals'), where('date', '>=', from), where('date', '<=', to));
