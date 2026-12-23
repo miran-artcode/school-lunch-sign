@@ -15,8 +15,28 @@ const ROLE_WAIT_MS = 5000;
 const LATE_UPLOAD_MS = 60 * 1000;
 const readLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const writeLocal = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* 저장 공간 없음 */ } };
-/** 실시간 구독이 끊겨도 화면은 마지막 상태로 둔다(콘솔에만 남김) */
-const quiet = (what) => (e) => console.warn(`[${what}]`, e && e.code, e && e.message);
+const RETRY_MIN_MS = 5000;
+const RETRY_MAX_MS = 5 * 60 * 1000;
+/**
+ * 실시간 구독. 서버가 구독을 끊으면(하루 한도 초과, 일시 오류 등) Firestore는 스스로 다시 잇지 않는다.
+ * 화면은 마지막 상태로 두고, 5초부터 5분까지 간격을 늘려 가며 다시 구독한다.
+ */
+function live(what, ref, options, next) {
+  let off = () => {};
+  let timer = 0;
+  let wait = RETRY_MIN_MS;
+  let stopped = false;
+  const start = () => {
+    off = onSnapshot(ref, options, (s) => { wait = RETRY_MIN_MS; next(s); }, (e) => {
+      console.warn(`[${what}]`, e && e.code, e && e.message);
+      if (stopped) return;
+      timer = setTimeout(start, wait);
+      wait = Math.min(wait * 2, RETRY_MAX_MS);
+    });
+  };
+  start();
+  return () => { stopped = true; clearTimeout(timer); off(); };
+}
 
 export function createFirebaseStore(config) {
   const app = initializeApp(config);
@@ -43,8 +63,10 @@ export function createFirebaseStore(config) {
 
   let authCb = () => {};
   let paused = false;
+  let authSeq = 0;
   async function emitUser(u) {
     if (paused) return;
+    const my = ++authSeq; // 역할을 읽는 사이에 로그아웃하거나 계정이 바뀌면 늦게 온 답은 버린다
     if (!u) return authCb(null);
     const email = (u.email || '').toLowerCase();
     // 오프라인에서 다시 열 때를 위해 역할을 기기에 적어 둔다
@@ -60,9 +82,9 @@ export function createFirebaseStore(config) {
       const role = saved
         ? await Promise.race([fresh, new Promise((r) => setTimeout(() => r(saved), ROLE_WAIT_MS))]).catch(() => saved)
         : await fresh;
-      authCb({ email, role });
+      if (my === authSeq) authCb({ email, role });
     } catch (e) {
-      authCb({ email, role: null, error: e });
+      if (my === authSeq) authCb({ email, role: null, error: e });
     }
   }
 
@@ -145,13 +167,13 @@ export function createFirebaseStore(config) {
 
     // ── 설정 ──
     watchSettings(cb) {
-      return onSnapshot(doc(db, 'settings', 'main'), (s) => cb(s.exists() ? s.data() : {}), () => cb({}));
+      return live('settings', doc(db, 'settings', 'main'), {}, (s) => cb(s.exists() ? s.data() : {}));
     },
     saveSettings: (patch) => setDoc(doc(db, 'settings', 'main'), patch, { merge: true }),
 
     // ── 명단 ──
     watchStaff(cb) {
-      return onSnapshot(collection(db, 'staff'), (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))), quiet('staff'));
+      return live('staff', collection(db, 'staff'), {}, (s) => cb(s.docs.map((d) => ({ id: d.id, ...d.data() }))));
     },
     addStaff(list) {
       const b = writeBatch(db);
@@ -168,7 +190,7 @@ export function createFirebaseStore(config) {
     // ── 식사 기록 ──
     watchMealsByDate(date, cb) {
       const q = query(collection(db, 'meals'), where('date', '==', date));
-      return onSnapshot(q, { includeMetadataChanges: true }, (s) => cb(s.docs.map(mealFrom), s.metadata.hasPendingWrites), quiet('meals'));
+      return live('meals', q, { includeMetadataChanges: true }, (s) => cb(s.docs.map(mealFrom), s.metadata.hasPendingWrites));
     },
     async getMealsInRange(from, to) {
       const q = query(collection(db, 'meals'), where('date', '>=', from), where('date', '<=', to));
@@ -223,7 +245,7 @@ export function createFirebaseStore(config) {
     },
     watchCancelsByDate(date, cb) {
       const q = query(collection(db, 'cancels'), where('date', '==', date));
-      return onSnapshot(q, (s) => cb(s.docs.map(cancelFrom)), quiet('cancels'));
+      return live('cancels', q, {}, (s) => cb(s.docs.map(cancelFrom)));
     },
   };
 }

@@ -275,14 +275,29 @@ export function confirmBox({ title, body = '', ok = '확인', cancel = '취소',
   });
 }
 
-/** 내용을 직접 넣는 창. close() 함수를 돌려준다 */
-export function openModal(content, { wide = false, onClose } = {}) {
-  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
+/**
+ * 내용을 직접 넣는 창. close() 함수를 돌려준다.
+ * idleMs를 주면 그동안 아무도 손대지 않을 때 저절로 닫는다(급식실에서 창을 열어 둔 채 떠난 경우).
+ */
+export function openModal(content, { wide = false, onClose, idleMs = 0 } = {}) {
+  let closed = false;
+  let idle = 0;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    clearTimeout(idle);
+    wrap.remove();
+    document.removeEventListener('keydown', onKey);
+    if (onClose) onClose();
+  };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const touch = () => { if (idleMs && !closed) { clearTimeout(idle); idle = setTimeout(close, idleMs); } };
   const wrap = h('div.modal-wrap', { onclick: (e) => { if (e.target === wrap) close(); } },
     h('div.modal', { class: wide ? 'wide' : '', role: 'dialog', 'aria-modal': 'true' }, content));
   document.getElementById('modal-root').append(wrap);
   document.addEventListener('keydown', onKey);
+  ['pointerdown', 'pointermove', 'input'].forEach((t) => wrap.addEventListener(t, touch));
+  touch();
   return close;
 }
 

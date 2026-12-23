@@ -34,7 +34,15 @@ function mount(fn) {
   if (DEMO) root.append(demoBar());
   const host = h('div.view');
   root.append(host);
-  cleanup = fn(host) || null;
+  try {
+    cleanup = fn(host) || null;
+  } catch (e) {
+    // 화면을 그리다 오류가 나도 빈 화면으로 멈추지 않게 한다
+    console.error(e);
+    cleanup = null;
+    host.replaceChildren();
+    cleanup = brokenView(host);
+  }
 }
 
 // 관리 화면은 주소 끝이 /admin일 때만, 비밀번호를 한 번 더 넣어야 열린다.
@@ -66,6 +74,7 @@ async function route() {
     if (DEMO) return mount(demoLogin);
     let done = true;
     try { done = await store.isSetupDone(); } catch { /* 연결이 없으면 로그인 화면 */ }
+    if (user) return undefined; // 기다리는 사이에 로그인했으면 그쪽에서 이미 화면을 열었다
     return mount(done ? loginView : setupView);
   }
   if (loggingIn) { loggingIn = false; if (isAdminPage()) unlocked = true; }
@@ -227,6 +236,14 @@ function waitNetView(el) {
   el.append(shell('인터넷 연결을 기다리는 중', '연결되면 저절로 다시 열립니다. 태블릿의 와이파이를 확인해 주세요.',
     h('div.auth-form', h('button.btn.primary.block', { onclick: () => location.reload() }, '다시 시도'))));
   return retryWhenOnline();
+}
+
+/** 화면을 그리지 못했을 때. 30초마다 저절로 다시 연다 */
+function brokenView(el) {
+  el.append(shell('화면을 열지 못했습니다', '30초 뒤 저절로 다시 엽니다. 이미 누른 기록은 그대로 남아 있습니다.',
+    h('div.auth-form', h('button.btn.primary.block', { onclick: () => location.reload() }, '지금 다시 열기'))));
+  const t = setInterval(() => location.reload(), 30000);
+  return () => clearInterval(t);
 }
 
 function unregisteredView(el) {

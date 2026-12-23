@@ -5,34 +5,82 @@ import {
   toast, openModal, friendlyError, put,
 } from './util.js';
 import { openSignPad } from './signpad.js';
-import { createFun, funConfig, growScale } from './fun.js';
+import { createFun, funConfig, growScale, palsOf } from './fun.js';
 import { riceSvg } from './rice.js';
+import { FRIENDS, friendSvg, doodleOf } from './friends.js';
 
 const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼을 보인다
 const EAT_WORDS = ['냠냠!', '한 숟갈 더!', '꿀꺽! 고마워요', '아이 맛있어!', '쑥쑥 크는 중!'];
+const POKE_WORDS = ['간지러워요!', '헤헤, 안녕하세요!', '오늘 메뉴 맛있겠죠?', '밥은 천천히 꼭꼭!', '한 그릇 더요?'];
 const PENDING_NOTICE_MS = 4000;
 const STAMP_MS = 1400; // 방금 기록한 칸에 도장이 찍히는 효과 길이
 const RETAP_MS = 900; // 같은 이름을 이 안에 또 누르면 두 번 눌린 것으로 보고 무시한다
 const AGAIN_MS = 12000; // 다시 눌러 뜬 창은 손대지 않으면 이만큼 뒤에 닫는다
+const FORM_IDLE_MS = 60 * 1000; // 이름 적는 창을 열어 둔 채 떠나면 이만큼 뒤에 닫는다
+const LOAD_WAIT_MS = 4000; // 오늘 기록을 읽기 전에 누르면 이만큼까지는 기다려 달라고 한다(이미 한 기록을 덮어쓰지 않게)
+const REFRESH_IDLE_MS = 60 * 1000; // 날짜가 바뀐 뒤 이만큼 아무도 만지지 않으면 화면을 새로 열어 새 버전을 받는다
 const IDLE_RESET_MS = 5000; // 기록하고 이만큼 손대지 않으면 초성 거르기를 풀고 맨 위로 돌아간다
+
+const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저장 공간 없음: 다음에 열 때 첫 탭으로 열린다 */ } };
+const recall = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+
+/**
+ * parent 안을 list 차례로 맞추되, 이미 제자리에 있는 칸은 건드리지 않는다.
+ * 칸을 떼었다 붙이면 그 순간 손가락이 닿아 있던 칸의 누르기가 사라진다.
+ */
+function place(parent, list) {
+  const keep = new Set(list);
+  for (const c of [...parent.children]) if (!keep.has(c)) c.remove();
+  list.forEach((el, i) => { if (parent.children[i] !== el) parent.insertBefore(el, parent.children[i] || null); });
+}
 
 /** 이름 칸 아래 기록 줄의 말: out은 취소, in·live는 확인 */
 const logWord = (k) => (k === 'out' ? '취소' : '확인');
 
 /** 빈칸에 서 있는 밥알이. 놀이를 켜 두면 이름을 누를 때마다 한 숟갈 먹고 바로 자라며, 날마다 새로 시작한다. */
 function riceMascot() {
-  const fig = h('div.rice-fig');
-  const bubble = h('p.rice-bubble', '맛있게 드세요!');
+  const fig = h('div.rice-fig', { onclick: () => poke(fig, POKE_WORDS[Math.floor(Math.random() * POKE_WORDS.length)]) });
+  const HELLO = '맛있게 드세요!';
+  const bubble = h('p.rice-bubble', HELLO);
+  // 밥알이가 자라면 반찬 친구들이 양옆에 한 명씩 놀러 온다. 누르면 폴짝 뛰며 한마디 한다.
+  const left = h('div.k-pals.left');
+  const right = h('div.k-pals');
+  let shownPals = '';
   const bar = h('span.rice-bar-fill');
   const cap = h('p.rice-cap');
   const meter = h('div.rice-meter', { hidden: true }, h('div.rice-bar', bar), cap);
-  const el = h('div.k-mascot', { 'aria-hidden': 'true' }, fig, h('div.rice-side', bubble, meter));
+  const el = h('div.k-mascot', { 'aria-hidden': 'true' }, left, fig, h('div.rice-side', bubble, meter), right);
   let level = -1;
   let timer = 0;
+  function say(words, ms = 2200) {
+    clearTimeout(timer);
+    bubble.textContent = words;
+    timer = setTimeout(() => { fig.classList.remove('eat'); bubble.textContent = HELLO; }, ms);
+  }
+  function poke(target, words) {
+    target.classList.remove('poke');
+    void target.offsetWidth; // 연달아 눌러도 처음부터 다시 뛴다
+    target.classList.add('poke');
+    say(words);
+  }
+  function drawPals(pals) {
+    const key = pals.join();
+    if (key === shownPals) return;
+    shownPals = key;
+    left.replaceChildren(); right.replaceChildren();
+    pals.forEach((i, n) => {
+      const f = FRIENDS[i];
+      const el = h('div.k-pal', { onclick: () => poke(el, `${f.n}: ${f.say}`) });
+      el.style.setProperty('--d', `-${n * 0.35}s`);
+      el.innerHTML = friendSvg(i); // 고정된 그림
+      (n % 2 ? right : left).append(el);
+    });
+  }
   return {
     el,
-    /** g: fun.growth()의 값. null이면 자라지 않는 보통 모습 */
-    update(g) {
+    /** g: fun.growth()의 값. null이면 자라지 않는 보통 모습. pals: 놀러 온 친구 번호들 */
+    update(g, pals) {
+      drawPals(pals);
       const next = g ? g.level : 0;
       if (next !== level) { level = next; fig.innerHTML = riceSvg(level); }
       fig.style.setProperty('--grow', growScale(g));
@@ -46,12 +94,10 @@ function riceMascot() {
     },
     /** 한 숟갈 먹는 모습 */
     eat(words) {
-      clearTimeout(timer);
       fig.classList.remove('eat');
       void fig.offsetWidth; // 연달아 눌러도 먹는 모습이 처음부터 다시 나오게 한다
       fig.classList.add('eat');
-      bubble.textContent = words;
-      timer = setTimeout(() => { fig.classList.remove('eat'); bubble.textContent = '맛있게 드세요!'; }, 2200);
+      say(words);
     },
     stop() { clearTimeout(timer); },
   };
@@ -73,7 +119,7 @@ export function renderKiosk(root, { store }) {
   let cancels = new Map(); // staffId → 그날 취소한 기록들(취소한 순서)
   let pending = false;
   let date = todayStr();
-  const savedTab = localStorage.getItem('kiosk-tab');
+  const savedTab = recall('kiosk-tab');
   let tab = TYPE_KEYS.includes(savedTab) ? savedTab : 'teacher';
   let cho = null;
   let busy = false;
@@ -91,6 +137,19 @@ export function renderKiosk(root, { store }) {
   let funTimer = 0;
   let funTagKey = '';
   let mealsReady = false;
+  let watchedAt = 0; // 오늘 기록을 읽기 시작한 시각
+  let touchedAt = Date.now();
+  let refreshDue = false; // 날짜가 바뀌어 새로 열 차례
+  const cells = new Map(); // 그려 둔 칸: 열쇠 → { sig, el }. 내용이 그대로면 다시 만들지 않는다
+  /** 같은 열쇠의 칸을 내용(sig)이 바뀔 때만 새로 만든다 */
+  function cell(key, sig, make) {
+    const old = cells.get(key);
+    if (old && old.sig === sig) return old.el;
+    const el = make();
+    if (old && old.el.isConnected) old.el.replaceWith(el);
+    cells.set(key, { sig, el });
+    return el;
+  }
 
   // ── 뼈대 ──
   const titleText = h('span');
@@ -110,14 +169,21 @@ export function renderKiosk(root, { store }) {
   // 명단이 길면 아래 밥알이가 화면 밖에 있으므로 칠판 가운데에도 작은 밥알이를 세운다
   const miniFig = h('div.k-mini-fig');
   const miniCap = h('span');
-  const miniEl = h('div.k-mini', { 'aria-hidden': 'true', hidden: true }, miniFig, miniCap);
+  const miniPals = h('div.k-mini-pals');
+  const miniEl = h('div.k-mini', { 'aria-hidden': 'true', hidden: true }, miniFig, h('div.k-mini-side', miniCap, miniPals));
+  const doodleEl = h('div.k-doodle', { 'aria-hidden': 'true' }); // 철마다 바뀌는 분필 낙서
+  let doodle = '';
   let miniLevel = -1;
-  function drawMini(g) {
+  let miniKey = '';
+  function drawMini(g, pals) {
+    const art = g ? doodleOf(date) : '';
+    if (art !== doodle) { doodle = art; doodleEl.innerHTML = art; }
     miniEl.hidden = !g;
     if (!g) return;
     if (g.level !== miniLevel) { miniLevel = g.level; miniFig.innerHTML = riceSvg(g.level); }
     miniFig.style.setProperty('--grow', growScale(g));
     miniCap.textContent = `오늘 ${g.count}숟갈`;
+    if (pals.join() !== miniKey) { miniKey = pals.join(); miniPals.innerHTML = pals.map((i) => friendSvg(i)).join(''); }
   }
   // 명단 아래 남은 빈칸의 높이를 재서 캐릭터 크기를 맞춘다
   const roomObs = new ResizeObserver(([e]) => mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px'));
@@ -128,6 +194,7 @@ export function renderKiosk(root, { store }) {
     h('header.k-board',
       h('div.k-board-face',
         h('div.k-board-head', titleEl, funTagEl),
+        doodleEl,
         miniEl,
         // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
         h('div.k-now', dateEl, clockEl),
@@ -141,7 +208,7 @@ export function renderKiosk(root, { store }) {
     h('footer.k-foot', `이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 한 번 더 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.`));
   root.append(view);
   // 기록한 뒤 누가 화면을 만지면 처음 상태로 돌아가는 시간을 미룬다
-  view.addEventListener('pointerdown', () => { if (resetTimer) scheduleReset(); });
+  view.addEventListener('pointerdown', () => { touchedAt = Date.now(); if (resetTimer) scheduleReset(); });
 
   // ── 데이터 구독 ──
   const unsubStaff = store.watchStaff((list) => { staff = list.filter((s) => s.active !== false).sort(byName); draw(); syncFun(); });
@@ -150,6 +217,7 @@ export function renderKiosk(root, { store }) {
     unsubMeals();
     unsubCancels();
     cancels = new Map();
+    watchedAt = Date.now();
     unsubCancels = store.watchCancelsByDate(date, (list) => {
       cancels = new Map();
       for (const c of list.sort((a, b) => a.cancelledAt - b.cancelledAt)) {
@@ -179,9 +247,21 @@ export function renderKiosk(root, { store }) {
       // 어제 기록을 재미 요소의 횟수에 더해 둔다(인터넷이 끊겨도 이어서 센다)
       fun.rollDay(date, t, [...meals.values()], staff.map((s) => s.id));
       hideFun();
-      date = t; skipNoMeal = false; mealsReady = false; watchMeals();
+      date = t; skipNoMeal = false; mealsReady = false; refreshDue = true; cells.clear(); watchMeals();
     }
+    if (refreshDue) refreshWhenIdle();
     for (const [id, at] of stampedAt) if (now - at > STAMP_MS) stampedAt.delete(id);
+  }
+  /**
+   * 며칠씩 켜 두는 태블릿은 스스로 새 버전을 받지 못한다. 날짜가 바뀐 뒤 아무도 쓰지 않을 때 한 번 새로 연다.
+   * 인터넷이 끊겼거나, 올라가지 않은 기록이 있거나, 앱 파일이 기기에 보관되지 않았으면 미룬다.
+   */
+  function refreshWhenIdle() {
+    if (Date.now() - touchedAt < REFRESH_IDLE_MS || !navigator.onLine || !mealsReady || pending) return;
+    if (document.querySelector('#modal-root .modal-wrap')) return;
+    if (!navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+    refreshDue = false;
+    location.reload();
   }
   tick();
   const timer = setInterval(tick, 5000);
@@ -217,7 +297,7 @@ export function renderKiosk(root, { store }) {
     document.title = title;
     dateEl.textContent = dateLabel(date);
     // 칠판 제목 아래 '오늘은 ○○ 날'(밸런스 게임과 5초 도전 날에는 지금 결과). 바뀔 때만 다시 그린다.
-    const tag = fun.tag(date, settings);
+    const tag = safely(() => fun.tag(date, settings));
     if (tag !== funTagKey) {
       funTagKey = tag;
       funTagEl.textContent = tag || '';
@@ -225,8 +305,7 @@ export function renderKiosk(root, { store }) {
       if (!tag) hideFun();
     }
     const grown = growth();
-    mascot.update(grown);
-    drawMini(grown);
+    safely(() => { const pals = palsOf(date, grown); mascot.update(grown, pals); drawMini(grown, pals); });
 
     const offline = !navigator.onLine;
     const waiting = [...meals.values()].filter((m) => m.pending).length;
@@ -244,13 +323,14 @@ export function renderKiosk(root, { store }) {
     const cur = shownTabs.includes(tab) ? tab : shownTabs[0];
     const walkIn = !!(TYPE_INFO[cur] && TYPE_INFO[cur].walkIn);
     view.dataset.tab = cur;
-    tabsEl.replaceChildren(...shownTabs.map((t) => {
+    place(tabsEl, shownTabs.map((t) => {
       const all = staff.filter((s) => s.type === t);
       const ate = [...meals.values()].filter((m) => m.type === t).length;
-      return h('button.k-tab', {
+      const count = TYPE_INFO[t].walkIn ? `${ate}명` : `${ate} / ${all.length}`;
+      return cell('tab:' + t, [TYPES[t], count, t === cur].join('|'), () => h('button.k-tab', {
         role: 'tab', dataset: { type: t }, 'aria-selected': String(t === cur),
-        onclick: () => { tab = t; cho = null; localStorage.setItem('kiosk-tab', t); draw(); },
-      }, h('span.k-tab-name', TYPES[t]), h('span.k-tab-count', TYPE_INFO[t].walkIn ? `${ate}명` : `${ate} / ${all.length}`));
+        onclick: () => { tab = t; cho = null; remember('kiosk-tab', t); draw(); },
+      }, h('span.k-tab-name', TYPES[t]), h('span.k-tab-count', count)));
     }));
 
     // 급식 없는 날
@@ -281,10 +361,10 @@ export function renderKiosk(root, { store }) {
       const have = new Set(list.map((s) => initialOf(s.name)));
       const opts = [null, ...CHO_FILTERS.filter((c) => have.has(c)), ...(have.has('기타') ? ['기타'] : [])];
       choEl.hidden = false;
-      choEl.replaceChildren(...opts.map((c) => h('button.k-cho-btn', {
+      place(choEl, opts.map((c) => cell('cho:' + c, String(cho === c), () => h('button.k-cho-btn', {
         'aria-pressed': String(cho === c),
         onclick: () => { cho = c; draw(); },
-      }, c || '전체')));
+      }, c || '전체'))));
     } else {
       choEl.hidden = true;
       cho = null;
@@ -292,11 +372,11 @@ export function renderKiosk(root, { store }) {
 
     const shown = cho ? list.filter((s) => initialOf(s.name) === cho) : list;
     if (walkIn) {
-      gridEl.replaceChildren(
-        h('button.k-name.k-walkin', { onclick: () => openWalkIn(cur) },
+      place(gridEl, [
+        cell('walkin:' + cur, TYPES[cur], () => h('button.k-name.k-walkin', { onclick: () => openWalkIn(cur) },
           h('span.k-name-text', '이름 적고 기록'),
-          h('span.k-name-memo', `명단에 없는 ${TYPES[cur]}`)),
-        ...shown.map(nameCell), ...walkMeals.map(nameCell));
+          h('span.k-name-memo', `명단에 없는 ${TYPES[cur]}`))),
+        ...[...shown, ...walkMeals].map(nameCell)]);
       return;
     }
     if (!shown.length) {
@@ -305,7 +385,12 @@ export function renderKiosk(root, { store }) {
         : `${TYPES[cur]} 명단이 비어 있습니다. 관리 화면의 명단에서 등록하세요.`));
       return;
     }
-    gridEl.replaceChildren(...shown.map(nameCell));
+    place(gridEl, shown.map(nameCell));
+  }
+
+  /** 재미 요소에 문제가 생겨도 이름 칸은 그린다 */
+  function safely(fn) {
+    try { return fn(); } catch (e) { console.warn('[fun]', e); return null; }
   }
 
   /**
@@ -323,13 +408,17 @@ export function renderKiosk(root, { store }) {
   function nameCell(s) {
     const m = meals.get(s.id);
     const log = historyOf(s.id, m);
+    const sig = JSON.stringify([s.name, s.memo, s.type, m ? timeStr(m.checkedAt) : 0, log && log.map(([k, t]) => k + timeStr(t))]);
+    return cell('name:' + s.id, sig, () => makeName(s, m, log));
+  }
+  function makeName(s, m, log) {
     const said = log ? log.map(([k, t]) => `${timeStr(t)} ${logWord(k)}`).join(', ')
       : m ? `${timeStr(m.checkedAt)} 기록됨` : '';
     // 방금 기록한 칸은 도장이 찍히는 효과를 보인다. 칸을 새로 그려도 효과가 처음부터 다시 돌지 않게 지난 시간만큼 앞당긴다.
     const age = m && stampedAt.has(s.id) ? Date.now() - stampedAt.get(s.id) : Infinity;
     const fresh = age < STAMP_MS;
     const ahead = fresh ? { animationDelay: `-${age}ms` } : null;
-    return h('button.k-name', {
+    const el = h('button.k-name', {
       class: [m ? 'done' : '', fresh ? 'fresh' : ''].filter(Boolean).join(' '),
       style: ahead,
       dataset: { id: s.id },
@@ -344,7 +433,11 @@ export function renderKiosk(root, { store }) {
       : m ? h('span.k-name-time', timeStr(m.checkedAt)) : null,
     // 서명부의 도장 자리: 비어 있으면 옅은 점선 동그라미, 기록하면 그 자리에 도장이 찍힌다
     h('span.k-slot', { 'aria-hidden': 'true' },
-      m ? h('span.k-stamp', { style: ahead }, '확인') : null));
+      m ? h('span.k-stamp', { style: ahead }, '확인') : null,
+      // 도장이 찍히며 밥알이 톡톡 튄다
+      fresh ? h('span.k-burst', Array.from({ length: 8 }, (_, i) => h('i', { style: { rotate: `${i * 45 + 20}deg` } }, h('b', { style: ahead })))) : null));
+    if (fresh) setTimeout(() => { el.classList.remove('fresh'); el.querySelector('.k-burst')?.remove(); }, STAMP_MS - age);
+    return el;
   }
 
   // ── 이름 적고 기록(외부인 등) ──
@@ -366,7 +459,7 @@ export function renderKiosk(root, { store }) {
     h('label.field', h('span.field-label', '소속이나 용무 (적지 않아도 됩니다)'), memoIn),
     h('div.modal-actions',
       h('button.btn.ghost', { type: 'button', onclick: () => close() }, '닫기'),
-      h('button.btn.primary', { type: 'submit' }, '기록'))));
+      h('button.btn.primary', { type: 'submit' }, '기록'))), { idleMs: FORM_IDLE_MS });
     // 태블릿 화면 키보드가 바로 뜨도록 버튼을 누른 그 순간에 이름 칸을 고른다.
     // 잠시 뒤(setTimeout)에 고르면 태블릿 브라우저가 키보드를 띄우지 않는다.
     nameIn.focus();
@@ -382,23 +475,34 @@ export function renderKiosk(root, { store }) {
     lastTap = { id: s.id, at: now };
     const m = meals.get(s.id);
     if (m) return showAgain(s, m);
+    if (!mealsReady && now - watchedAt < LOAD_WAIT_MS) {
+      lastTap = { id: null, at: 0 };
+      toast('오늘 기록을 불러오는 중입니다. 잠시 뒤에 다시 눌러 주세요.');
+      return;
+    }
     busy = true;
     try {
       let sign = null;
       if (settings.signRequired) {
         sign = await openSignPad(`${s.name} ${honorOf(s.type)}, 서명해 주세요`);
         if (!sign) return;
+        if (meals.has(s.id)) return; // 서명하는 사이 다른 기기에서 기록됐다
       }
       stampedAt.set(s.id, Date.now());
       lastTap = { id: s.id, at: Date.now() };
       const order = [...meals.keys()].filter((id) => id !== s.id).length + 1; // 오늘 몇 번째 기록인지
       const { done } = store.checkIn({ date, staff: s, by: 'kiosk', sign });
       // 연결이 느려도 줄이 밀리지 않도록 기다리지 않고, 실패하면 알린다
-      done.catch((e) => toast(`${s.name}: ${friendlyError(e)}`, 'error', 5000));
+      done.catch((e) => toast(/permission/.test(String(e && e.code))
+        ? `${s.name}: 다른 기기에서 이미 기록했거나 이 태블릿 계정에 권한이 없습니다. 이름 칸에 도장이 없으면 관리자에게 알려 주세요.`
+        : `${s.name}: ${friendlyError(e)}`, 'error', 7000));
       reveal(s.id);
       scheduleReset();
       showFun(s, order);
       if (growth()) mascot.eat(EAT_WORDS[Math.floor(Math.random() * EAT_WORDS.length)]);
+    } catch (e) {
+      stampedAt.delete(s.id);
+      toast(`${s.name}: 기록하지 못했습니다. 한 번 더 눌러 주세요. ${friendlyError(e)}`, 'error', 7000);
     } finally {
       busy = false;
     }
@@ -407,7 +511,7 @@ export function renderKiosk(root, { store }) {
   // ── 재미 요소 ──
   /** 오늘 밥알이가 얼마나 자랐는지. 놀이를 껐으면 null */
   function growth() {
-    return fun.growth({ settings, today: meals.size, staffCount: staff.length });
+    return safely(() => fun.growth({ settings, today: meals.size, staffCount: staff.length }));
   }
   /** 기록한 뒤 칠판 자리에 카드를 잠깐 띄운다. 카드에 문제가 생겨도 기록에는 영향이 없다. */
   function showFun(s, order) {

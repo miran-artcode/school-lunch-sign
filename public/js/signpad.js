@@ -5,6 +5,8 @@ const OUT_W = 240;
 const OUT_H = 96;
 const LINE = 5;
 
+const IDLE_MS = 60 * 1000; // 서명하지 않고 떠나면 다음 사람을 위해 창을 닫는다(기록하지 않음)
+
 export function openSignPad(title) {
   return new Promise((resolve) => {
     let result = null;
@@ -18,7 +20,7 @@ export function openSignPad(title) {
         h('button.btn.ghost', { onclick: () => close() }, '취소'),
         h('button.btn', { onclick: clear }, '다시 쓰기'),
         doneBtn)),
-    { wide: true, onClose: () => resolve(result) });
+    { wide: true, idleMs: IDLE_MS, onClose: () => resolve(result) });
 
     const ctx = canvas.getContext('2d');
     const dpr = Math.max(1, window.devicePixelRatio || 1);
