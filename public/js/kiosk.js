@@ -5,9 +5,11 @@ import {
   toast, openModal, friendlyError, put,
 } from './util.js';
 import { openSignPad } from './signpad.js';
-import { createFun, dayTag, funConfig } from './fun.js';
+import { createFun, funConfig } from './fun.js';
+import { riceSvg } from './rice.js';
 
 const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼을 보인다
+const EAT_WORDS = ['냠냠!', '한 숟갈 더!', '꿀꺽! 고마워요', '아이 맛있어!', '쑥쑥 크는 중!'];
 const PENDING_NOTICE_MS = 4000;
 const STAMP_MS = 1400; // 방금 기록한 칸에 도장이 찍히는 효과 길이
 const RETAP_MS = 900; // 같은 이름을 이 안에 또 누르면 두 번 눌린 것으로 보고 무시한다
@@ -17,56 +19,43 @@ const IDLE_RESET_MS = 5000; // 기록하고 이만큼 손대지 않으면 초성
 /** 이름 칸 아래 기록 줄의 말: out은 취소, in·live는 확인 */
 const logWord = (k) => (k === 'out' ? '취소' : '확인');
 
-/** 빈칸에 서 있는 밥 캐릭터(장식). 밥알로만 된 몸에 손발, 웃는 얼굴, "맛있게 드세요" 말풍선 */
-const RICE_SVG = `<svg class="rice-svg" viewBox="-4 14 178 156" aria-hidden="true" focusable="false">
-  <ellipse class="rice-shadow" cx="85" cy="160" rx="46" ry="6"/>
-  <g class="rice-feet">
-    <ellipse cx="65" cy="150" rx="14" ry="8.5"/>
-    <ellipse cx="105" cy="150" rx="14" ry="8.5"/>
-  </g>
-  <g class="rice-bob">
-    <path class="rice-body" d="M85 26c-9 0-13 6-19 8-8 2-13 6-16 13-3 6-9 9-12 16-3 7-1 12-4 19-4 9-6 17-4 27 3 22 24 37 55 37s52-15 55-37c2-10 0-18-4-27-3-7-1-12-4-19-3-7-9-10-12-16-3-7-8-11-16-13-6-2-10-8-19-8z"/>
-    <g class="rice-grains">
-      <ellipse cx="66" cy="50" rx="5" ry="2.6" transform="rotate(-30 66 50)"/>
-      <ellipse cx="98" cy="44" rx="5" ry="2.6" transform="rotate(20 98 44)"/>
-      <ellipse cx="82" cy="36" rx="4.6" ry="2.4" transform="rotate(-8 82 36)"/>
-      <ellipse cx="114" cy="62" rx="5" ry="2.6" transform="rotate(50 114 62)"/>
-      <ellipse cx="52" cy="70" rx="5" ry="2.6" transform="rotate(-60 52 70)"/>
-      <ellipse cx="122" cy="88" rx="5" ry="2.6" transform="rotate(80 122 88)"/>
-      <ellipse cx="46" cy="96" rx="5" ry="2.6" transform="rotate(-80 46 96)"/>
-      <ellipse cx="60" cy="130" rx="5" ry="2.6" transform="rotate(30 60 130)"/>
-      <ellipse cx="110" cy="132" rx="5" ry="2.6" transform="rotate(-30 110 132)"/>
-      <ellipse cx="86" cy="140" rx="5" ry="2.6" transform="rotate(5 86 140)"/>
-      <ellipse cx="78" cy="60" rx="4.4" ry="2.3" transform="rotate(35 78 60)"/>
-      <ellipse cx="96" cy="64" rx="4.4" ry="2.3" transform="rotate(-25 96 64)"/>
-    </g>
-    <g class="rice-arm rice-arm-l">
-      <path class="rice-limb" d="M34 110c-8 4-13 9-17 16"/>
-      <circle class="rice-hand" cx="15" cy="129" r="9"/>
-    </g>
-    <g class="rice-arm rice-arm-r">
-      <path class="rice-limb" d="M136 100c8-5 14-12 18-22"/>
-      <circle class="rice-hand" cx="156" cy="74" r="9"/>
-    </g>
-    <g class="rice-face">
-      <ellipse class="rice-cheek" cx="56" cy="106" rx="9" ry="5.5"/>
-      <ellipse class="rice-cheek" cx="114" cy="106" rx="9" ry="5.5"/>
-      <g class="rice-eyes">
-        <ellipse cx="68" cy="92" rx="4.6" ry="6"/>
-        <ellipse cx="102" cy="92" rx="4.6" ry="6"/>
-        <circle class="rice-shine" cx="69.6" cy="89.6" r="1.7"/>
-        <circle class="rice-shine" cx="103.6" cy="89.6" r="1.7"/>
-      </g>
-      <path class="rice-mouth" d="M76 104c2 9 16 9 18 0z"/>
-      <path class="rice-tongue" d="M80 108.5c2-2.6 8-2.6 10 0-2 2-8 2-10 0z"/>
-    </g>
-  </g>
-</svg>`;
-
+/** 빈칸에 서 있는 밥알이. 놀이를 켜 두면 이름을 누를 때마다 한 숟갈 먹고, 한 달 동안 자라며 선물을 받는다. */
 function riceMascot() {
   const fig = h('div.rice-fig');
-  fig.innerHTML = RICE_SVG; // 고정된 그림이라 사용자 입력이 섞이지 않는다
-  return h('div.k-mascot', { 'aria-hidden': 'true' }, fig, h('p.rice-bubble', '맛있게 드세요!'));
+  const bubble = h('p.rice-bubble', '맛있게 드세요!');
+  const bar = h('span.rice-bar-fill');
+  const cap = h('p.rice-cap');
+  const meter = h('div.rice-meter', { hidden: true }, h('div.rice-bar', bar), cap);
+  const el = h('div.k-mascot', { 'aria-hidden': 'true' }, fig, h('div.rice-side', bubble, meter));
+  let level = -1;
+  let timer = 0;
+  return {
+    el,
+    /** g: fun.growth()의 값. null이면 자라지 않는 보통 모습 */
+    update(g) {
+      const next = g ? g.level : 0;
+      if (next !== level) { level = next; fig.innerHTML = riceSvg(level); }
+      // 작은 밥알이로 시작해 선물을 받을수록 커진다
+      fig.style.setProperty('--grow', g ? (0.76 + 0.24 * (g.level / g.max)).toFixed(3) : '1');
+      meter.hidden = !g;
+      el.classList.toggle('growing', !!g);
+      if (!g) return;
+      bar.style.width = `${Math.round(g.part * 100)}%`;
+      cap.textContent = g.level >= g.max
+        ? `${g.month}월 밥알이 다 컸어요 · 모두 ${g.count}숟갈`
+        : `${g.month}월 ${g.count}숟갈 · 다음 선물까지 ${g.left}숟갈`;
+    },
+    /** 한 숟갈 먹는 모습 */
+    eat(words) {
+      clearTimeout(timer);
+      fig.classList.remove('eat');
+      void fig.offsetWidth; // 연달아 눌러도 먹는 모습이 처음부터 다시 나오게 한다
+      fig.classList.add('eat');
+      bubble.textContent = words;
+      timer = setTimeout(() => { fig.classList.remove('eat'); bubble.textContent = '맛있게 드세요!'; }, 2200);
+    },
+    stop() { clearTimeout(timer); },
+  };
 }
 
 /** 도장 안 이름: 글자 수에 맞춰 크기를 정한다 */
@@ -99,7 +88,7 @@ export function renderKiosk(root, { store }) {
   let lastTap = { id: null, at: 0 };
   let resetTimer = 0;
   // 재미 요소(fun.js): 기록한 뒤 칠판 자리에 잠깐 뜨는 쪽지·놀이·기록
-  const fun = createFun(store);
+  const fun = createFun(store, () => draw()); // 투표·기록이 바뀌면 칠판 아래 표시를 새로 그린다
   let funTimer = 0;
   let funTagKey = '';
   let mealsReady = false;
@@ -117,7 +106,8 @@ export function renderKiosk(root, { store }) {
   const funTagEl = h('p.k-fun-tag', { hidden: true });
   // 칠판을 덮는 카드 자리. 카드를 누르면 바로 닫힌다(가위바위보 버튼은 빼고).
   const funEl = h('div.k-fun', { hidden: true, role: 'status', 'aria-live': 'polite', onclick: () => hideFun() });
-  const mascotEl = riceMascot();
+  const mascot = riceMascot();
+  const mascotEl = mascot.el;
   // 명단 아래 남은 빈칸의 높이를 재서 캐릭터 크기를 맞춘다
   const roomObs = new ResizeObserver(([e]) => mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px'));
   roomObs.observe(mascotEl);
@@ -214,15 +204,15 @@ export function renderKiosk(root, { store }) {
     titleText.textContent = title;
     document.title = title;
     dateEl.textContent = dateLabel(date);
-    // 칠판 제목 아래 '오늘은 ○○ 날'. 날짜나 설정이 바뀔 때만 다시 그린다.
-    const tagKey = date + JSON.stringify(funConfig(settings));
-    if (tagKey !== funTagKey) {
-      funTagKey = tagKey;
-      const tag = dayTag(date, settings);
-      put(funTagEl, tag);
+    // 칠판 제목 아래 '오늘은 ○○ 날'(밸런스 게임과 5초 도전 날에는 지금 결과). 바뀔 때만 다시 그린다.
+    const tag = fun.tag(date, settings);
+    if (tag !== funTagKey) {
+      funTagKey = tag;
+      funTagEl.textContent = tag || '';
       funTagEl.hidden = !tag;
       if (!tag) hideFun();
     }
+    mascot.update(growth());
 
     const offline = !navigator.onLine;
     const waiting = [...meals.values()].filter((m) => m.pending).length;
@@ -394,17 +384,22 @@ export function renderKiosk(root, { store }) {
       reveal(s.id);
       scheduleReset();
       showFun(s, order);
+      if (growth()) mascot.eat(EAT_WORDS[Math.floor(Math.random() * EAT_WORDS.length)]);
     } finally {
       busy = false;
     }
   }
 
   // ── 재미 요소 ──
+  /** 이번 달 밥알이가 얼마나 자랐는지. 놀이를 껐거나 아직 서버 기록과 맞추지 못했으면 null */
+  function growth() {
+    return fun.growth({ date, settings, today: meals.size, staffCount: staff.length });
+  }
   /** 기록한 뒤 칠판 자리에 카드를 잠깐 띄운다. 카드에 문제가 생겨도 기록에는 영향이 없다. */
   function showFun(s, order) {
     let c = null;
     try {
-      c = fun.card(s, { date, settings, order, hold: holdFun });
+      c = fun.card(s, { date, settings, order, staffCount: staff.length, hold: holdFun });
     } catch (e) {
       console.warn('[fun]', e);
     }
@@ -425,10 +420,12 @@ export function renderKiosk(root, { store }) {
     funEl.hidden = true;
     funEl.replaceChildren();
   }
-  /** 하루 한 번, 인터넷이 될 때 서버 기록으로 횟수를 맞춘다(기록 쪽을 끄면 하지 않는다) */
+  /** 하루 한 번, 인터넷이 될 때 서버 기록으로 횟수를 맞춘다(기록과 놀이를 둘 다 끄면 하지 않는다) */
   function syncFun() {
-    if (!mealsReady || !staff.length || !funConfig(settings).record) return;
-    fun.sync({ date, staffIds: staff.map((s) => s.id), todayMeals: () => meals, dateNow: () => date });
+    if (!mealsReady || !staff.length) return;
+    const cfg = funConfig(settings);
+    if (!cfg.record && !cfg.game) return;
+    fun.sync({ date, staffIds: staff.map((s) => s.id), todayMeals: () => meals, dateNow: () => date }).then(draw);
   }
 
   /** 방금 기록한 칸이 화면 밖이면 보이게 한다(이름 적고 기록한 칸은 맨 끝에 생긴다) */
@@ -488,6 +485,7 @@ export function renderKiosk(root, { store }) {
     clearInterval(timer);
     clearTimeout(resetTimer);
     clearTimeout(funTimer);
+    mascot.stop();
     window.removeEventListener('online', onNet);
     window.removeEventListener('offline', onNet);
     document.removeEventListener('visibilitychange', onVis);

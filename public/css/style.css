@@ -225,49 +225,50 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 }
 .fun-hand:active { background: rgba(255, 255, 255, .22); transform: scale(.96); }
 .fun-rps-bob { font-size: 46px; line-height: 1; animation: fun-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
-.fun-seal, .fun-book-cell { display: block; position: relative; }
-.fun-seal svg, .fun-book-cell svg { display: block; width: 100%; height: 100%; }
-/* 행운 도장: 종이 조각 위에 돌도장이 내려와 찍고 올라가면 붉은 인영이 남는다 */
-.fun-stamp .fun-art { width: 86px; animation: none; }
-.fun-seal { width: 82px; height: 82px; padding: 5px; border-radius: 6px; background: #FFF9EF; color: #D8CDBB; }
-.fun-seal-stone {
-  position: absolute; left: 7px; right: 7px; bottom: 5px; height: 104px; border-radius: 8px 8px 3px 3px;
-  background: linear-gradient(90deg, #8D9A90, #C9D2C8 38%, #A5B1A7 70%, #7C897F); border-bottom: 7px solid #A8251F;
-  animation: seal-stone 1s cubic-bezier(.5, 0, .3, 1) both;
+/* 밸런스 게임 */
+.fun-pick, .fun-go {
+  min-height: 70px; border: 0; border-radius: 14px; padding: 6px 18px;
+  font-size: 23px; font-weight: 750; line-height: 1.2; letter-spacing: -0.02em; color: #2A2420; box-shadow: 0 4px 0 rgba(0, 0, 0, .28);
 }
-.fun-seal.press svg { animation: seal-ink .01s linear .45s both; }
-.fun-seal.press { animation: seal-thud .22s ease-out .4s; }
-.fun-seal-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 25px; animation-delay: .7s; }
-.fun-seal-main strong { font-size: 29px; font-weight: 800; color: #FFE07A; }
-.fun-sub.fun-seal-why { white-space: normal; color: var(--chalk); }
-.fun-seal-note { white-space: normal; }
-.fun-wish {
-  min-width: 124px; min-height: 66px; padding: 6px 12px; border-radius: 14px;
-  border: 2px solid rgba(244, 242, 234, .55); background: rgba(255, 255, 255, .07); color: var(--chalk);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.3;
+.fun-pick { width: 196px; background: #FFE07A; }
+.fun-vs-mark ~ .fun-pick { background: #9ED4F7; }
+.fun-pick:active, .fun-go:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0, 0, 0, .28); }
+.fun-vs-mark { font-size: 20px; font-weight: 800; color: var(--chalk-dim); }
+.fun-votes { width: 430px; flex-direction: column; align-items: stretch; gap: 6px; }
+.fun-vote {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  height: 38px; padding: 0 14px; border-radius: 10px; overflow: hidden; background: rgba(255, 255, 255, .1); font-size: 18px; font-weight: 600;
 }
-.fun-wish strong { font-size: 22px; }
-.fun-wish span { font-size: 14px; color: #C9D8CF; white-space: nowrap; }
-.fun-wish:active { background: rgba(255, 255, 255, .22); transform: scale(.96); }
-.fun-book { flex-direction: column; gap: 4px; }
-.fun-book-row { display: flex; gap: 6px; padding: 5px; border-radius: 6px; background: #FFF9EF; }
-.fun-book-cell { width: 42px; height: 42px; color: #CDC2B0; }
-.fun-book-cell.now { animation: fun-pop .5s cubic-bezier(.2, 1.4, .4, 1) 1s both; }
-.fun-book-cap { font-size: 14px; font-weight: 600; color: var(--chalk-dim); white-space: nowrap; }
-@keyframes seal-stone { 0% { transform: translateY(-120px); opacity: 0; } 25% { opacity: 1; } 45%, 62% { transform: none; opacity: 1; } 100% { transform: translateY(-125px); opacity: 0; } }
-@keyframes seal-ink { from { opacity: 0; } to { opacity: 1; } }
-@keyframes seal-thud { 40% { transform: translateY(3px) scale(.97); } }
-/* 세로로 둔 태블릿과 휴대전화: 고르는 버튼과 인보를 아랫줄로 내린다 */
+.fun-vote strong { font-size: 21px; font-variant-numeric: tabular-nums; }
+.fun-vote > :not(.fun-vote-fill) { position: relative; }
+.fun-vote-fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255, 224, 122, .3); transform-origin: left; animation: fun-fill .8s cubic-bezier(.2, .8, .3, 1) .15s both; }
+.fun-vote + .fun-vote .fun-vote-fill { background: rgba(158, 212, 247, .34); }
+.fun-vote.me { box-shadow: inset 0 0 0 2px var(--chalk); }
+@keyframes fun-fill { from { transform: scaleX(0); } to { transform: none; } }
+/* 5초 도전 */
+.fun-clock { min-width: 128px; text-align: right; font-size: 50px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.fun-clock.hide { color: var(--chalk-dim); }
+.fun-clock.end { color: #FFE07A; animation: fun-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fun-go { width: 170px; background: #9CDCA0; font-size: 28px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.fun-go.run { background: #FF8F86; }
+/* 밥알이 키우기 */
+.fun-rice { display: block; width: 84px; padding-top: 8px; }
+.fun-act.fun-grow { flex-direction: column; gap: 6px; width: 200px; font-size: 16px; font-weight: 600; color: var(--chalk-dim); }
+.rice-bar { width: 100%; height: 14px; padding: 3px; border-radius: 99px; background: rgba(59, 52, 46, .14); }
+.fun-act .rice-bar { background: rgba(255, 255, 255, .16); }
+.rice-bar-fill { display: block; height: 100%; min-width: 8px; border-radius: 99px; background: #F2B632; transition: width .6s ease-out; }
+/* 세로로 둔 태블릿과 휴대전화: 고르는 버튼과 결과를 아랫줄로 내린다 */
 @media (max-width: 1080px) {
-  .fun-stamp { flex-wrap: wrap; gap: 8px 16px; }
-  .fun-stamp .fun-text { flex-basis: calc(100% - 110px); }
-  .fun-stamp .fun-wishes { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-  .fun-stamp .fun-book { width: 100%; flex-direction: row; gap: 12px; }
-  .fun-wish { min-width: 0; padding: 6px 4px; }
+  .fun-balance, .fun-five { flex-wrap: wrap; gap: 8px 16px; }
+  .fun-balance .fun-text, .fun-five .fun-text { flex-basis: calc(100% - 110px); }
+  .fun-balance .fun-act, .fun-five .fun-act { width: 100%; justify-content: center; }
+  .fun-pick { flex: 1; width: auto; min-width: 0; min-height: 60px; padding: 6px 8px; }
 }
 @media (max-width: 600px) {
-  .fun-stamp .fun-wishes { grid-template-columns: repeat(2, 1fr); }
-  .fun-stamp .fun-sub { white-space: normal; }
+  .fun-balance .fun-sub, .fun-five .fun-sub, .fun-grow .fun-sub { white-space: normal; }
+  .fun-pick { font-size: 18px; }
+  .k-mascot .rice-cap { font-size: 13px; white-space: normal; }
+  .fun-card.fun-grow > .fun-act { display: none; }
 }
 .fun-dust { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .fun-dust span { position: absolute; top: -12px; font-size: 15px; opacity: 0; animation: fun-dust 2.6s ease-in 2 both; }
@@ -277,8 +278,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 @keyframes fun-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg) scale(1.08); } 75% { transform: rotate(10deg) scale(1.08); } }
 @keyframes fun-dust { 0% { opacity: 0; transform: translateY(0) rotate(0); } 15% { opacity: .95; } 100% { opacity: 0; transform: translateY(120px) rotate(200deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .fun-card, .fun-art, .fun-main, .fun-big .fun-art, .fun-rps-bob, .fun-seal.press, .fun-seal.press svg, .fun-book-cell.now { animation: none; }
-  .fun-seal-stone { display: none; }
+  .fun-card, .fun-art, .fun-main, .fun-big .fun-art, .fun-rps-bob, .fun-vote-fill, .fun-clock.end, .rice-fig.eat .rice-mouth, .rice-fig.eat .rice-cheek { animation: none; }
   .fun-dust { display: none; }
 }
 
@@ -374,6 +374,16 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .rice-fig { flex: none; height: var(--fig); aspect-ratio: 178 / 156; }
 .rice-fig .rice-svg { height: 100%; }
 .rice-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.rice-fig { transform: scale(var(--grow, 1)); transform-origin: 50% 94%; transition: transform .8s cubic-bezier(.3, 1.5, .5, 1); }
+.rice-side { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 12px; padding-bottom: calc(var(--fig) * .1); }
+.k-mascot.growing .rice-bubble { margin-bottom: calc(var(--fig) * .14); }
+.rice-meter { width: min(250px, 46vw); padding-left: 4px; }
+.rice-cap { margin-top: 5px; font-size: 15px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.rice-mouth, .rice-tongue { transform-box: fill-box; transform-origin: center; }
+.rice-fig.eat .rice-mouth, .rice-fig.eat .rice-tongue { animation: rice-chew .42s ease-in-out 5; }
+.rice-fig.eat .rice-cheek { transform-box: fill-box; transform-origin: center; animation: rice-puff .42s ease-in-out 5; }
+@keyframes rice-chew { 0%, 100% { transform: none; } 50% { transform: scale(1.35, 1.9); } }
+@keyframes rice-puff { 0%, 100% { transform: none; } 50% { transform: scale(1.3); } }
 .rice-body { fill: #FFFFFF; stroke: #3B342E; stroke-width: 3.2; stroke-linejoin: round; }
 .rice-grains ellipse { fill: #F1ECE1; }
 .rice-feet ellipse { fill: #FFFFFF; stroke: #3B342E; stroke-width: 3; stroke-linejoin: round; }
@@ -401,7 +411,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 @keyframes rice-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 .rice-bubble {
   /* 캐릭터 머리 높이에 맞추고, 글자도 캐릭터 크기를 따라 커진다 */
-  position: relative; align-self: flex-end; margin-bottom: calc(var(--fig) * .5);
+  position: relative; margin: 0 0 calc(var(--fig) * .4) 8px;
   padding: .48em .9em; border-radius: 1em;
   background: #FFFFFF; box-shadow: 0 0 0 2.5px #3B342E, 0 6px 16px -8px rgba(23, 32, 43, .35);
   font-family: var(--font); font-size: clamp(20px, calc(var(--fig) * .1), 34px); font-weight: 700; letter-spacing: -0.02em; color: var(--ink);
