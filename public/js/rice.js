@@ -1,4 +1,4 @@
-// 밥알이(밥 캐릭터) 그림과, 한 달 동안 자라며 받는 선물 그림.
+// 밥알이(밥 캐릭터) 그림과, 하루 동안 자라며 받는 선물 그림.
 /** 밥 캐릭터 밥알이. 밥알로만 된 몸에 손발, 웃는 얼굴, "맛있게 드세요" 말풍선 */
 const svg = (inner, held) => `<svg class="rice-svg" viewBox="-4 14 178 156" aria-hidden="true" focusable="false">
   <ellipse class="rice-shadow" cx="85" cy="160" rx="46" ry="6"/>

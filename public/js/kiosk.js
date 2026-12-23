@@ -5,7 +5,7 @@ import {
   toast, openModal, friendlyError, put,
 } from './util.js';
 import { openSignPad } from './signpad.js';
-import { createFun, funConfig } from './fun.js';
+import { createFun, funConfig, growScale } from './fun.js';
 import { riceSvg } from './rice.js';
 
 const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼을 보인다
@@ -19,7 +19,7 @@ const IDLE_RESET_MS = 5000; // 기록하고 이만큼 손대지 않으면 초성
 /** 이름 칸 아래 기록 줄의 말: out은 취소, in·live는 확인 */
 const logWord = (k) => (k === 'out' ? '취소' : '확인');
 
-/** 빈칸에 서 있는 밥알이. 놀이를 켜 두면 이름을 누를 때마다 한 숟갈 먹고, 한 달 동안 자라며 선물을 받는다. */
+/** 빈칸에 서 있는 밥알이. 놀이를 켜 두면 이름을 누를 때마다 한 숟갈 먹고 바로 자라며, 날마다 새로 시작한다. */
 function riceMascot() {
   const fig = h('div.rice-fig');
   const bubble = h('p.rice-bubble', '맛있게 드세요!');
@@ -35,15 +35,14 @@ function riceMascot() {
     update(g) {
       const next = g ? g.level : 0;
       if (next !== level) { level = next; fig.innerHTML = riceSvg(level); }
-      // 작은 밥알이로 시작해 선물을 받을수록 커진다
-      fig.style.setProperty('--grow', g ? (0.76 + 0.24 * (g.level / g.max)).toFixed(3) : '1');
+      fig.style.setProperty('--grow', growScale(g));
       meter.hidden = !g;
       el.classList.toggle('growing', !!g);
       if (!g) return;
       bar.style.width = `${Math.round(g.part * 100)}%`;
       cap.textContent = g.level >= g.max
-        ? `${g.month}월 밥알이 다 컸어요 · 모두 ${g.count}숟갈`
-        : `${g.month}월 ${g.count}숟갈 · 다음 선물까지 ${g.left}숟갈`;
+        ? `다 컸어요! 오늘 ${g.count}숟갈`
+        : `오늘 ${g.count}숟갈 · 다음 선물까지 ${g.left}숟갈`;
     },
     /** 한 숟갈 먹는 모습 */
     eat(words) {
@@ -108,6 +107,18 @@ export function renderKiosk(root, { store }) {
   const funEl = h('div.k-fun', { hidden: true, role: 'status', 'aria-live': 'polite', onclick: () => hideFun() });
   const mascot = riceMascot();
   const mascotEl = mascot.el;
+  // 명단이 길면 아래 밥알이가 화면 밖에 있으므로 칠판 가운데에도 작은 밥알이를 세운다
+  const miniFig = h('div.k-mini-fig');
+  const miniCap = h('span');
+  const miniEl = h('div.k-mini', { 'aria-hidden': 'true', hidden: true }, miniFig, miniCap);
+  let miniLevel = -1;
+  function drawMini(g) {
+    miniEl.hidden = !g;
+    if (!g) return;
+    if (g.level !== miniLevel) { miniLevel = g.level; miniFig.innerHTML = riceSvg(g.level); }
+    miniFig.style.setProperty('--grow', growScale(g));
+    miniCap.textContent = `오늘 ${g.count}숟갈`;
+  }
   // 명단 아래 남은 빈칸의 높이를 재서 캐릭터 크기를 맞춘다
   const roomObs = new ResizeObserver(([e]) => mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px'));
   roomObs.observe(mascotEl);
@@ -117,6 +128,7 @@ export function renderKiosk(root, { store }) {
     h('header.k-board',
       h('div.k-board-face',
         h('div.k-board-head', titleEl, funTagEl),
+        miniEl,
         // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
         h('div.k-now', dateEl, clockEl),
         funEl),
@@ -212,7 +224,9 @@ export function renderKiosk(root, { store }) {
       funTagEl.hidden = !tag;
       if (!tag) hideFun();
     }
-    mascot.update(growth());
+    const grown = growth();
+    mascot.update(grown);
+    drawMini(grown);
 
     const offline = !navigator.onLine;
     const waiting = [...meals.values()].filter((m) => m.pending).length;
@@ -391,9 +405,9 @@ export function renderKiosk(root, { store }) {
   }
 
   // ── 재미 요소 ──
-  /** 이번 달 밥알이가 얼마나 자랐는지. 놀이를 껐거나 아직 서버 기록과 맞추지 못했으면 null */
+  /** 오늘 밥알이가 얼마나 자랐는지. 놀이를 껐으면 null */
   function growth() {
-    return fun.growth({ date, settings, today: meals.size, staffCount: staff.length });
+    return fun.growth({ settings, today: meals.size, staffCount: staff.length });
   }
   /** 기록한 뒤 칠판 자리에 카드를 잠깐 띄운다. 카드에 문제가 생겨도 기록에는 영향이 없다. */
   function showFun(s, order) {
@@ -420,12 +434,10 @@ export function renderKiosk(root, { store }) {
     funEl.hidden = true;
     funEl.replaceChildren();
   }
-  /** 하루 한 번, 인터넷이 될 때 서버 기록으로 횟수를 맞춘다(기록과 놀이를 둘 다 끄면 하지 않는다) */
+  /** 하루 한 번, 인터넷이 될 때 서버 기록으로 횟수를 맞춘다(기록 쪽을 끄면 하지 않는다) */
   function syncFun() {
-    if (!mealsReady || !staff.length) return;
-    const cfg = funConfig(settings);
-    if (!cfg.record && !cfg.game) return;
-    fun.sync({ date, staffIds: staff.map((s) => s.id), todayMeals: () => meals, dateNow: () => date }).then(draw);
+    if (!mealsReady || !staff.length || !funConfig(settings).record) return;
+    fun.sync({ date, staffIds: staff.map((s) => s.id), todayMeals: () => meals, dateNow: () => date });
   }
 
   /** 방금 기록한 칸이 화면 밖이면 보이게 한다(이름 적고 기록한 칸은 맨 끝에 생긴다) */

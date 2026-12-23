@@ -189,6 +189,9 @@ function blank() {
   return { v: 1, asOf: null, synced: null, month: null, total: {}, mon: {}, streak: {}, monthDays: 0, monAll: 0, all: 0, play: {} };
 }
 
+/** 밥알이 몸 크기(1이 다 자란 크기). 한 숟갈마다 조금씩 커진다 */
+export const growScale = (g) => (g ? (0.5 + 0.5 * g.size).toFixed(3) : '1');
+
 /** 그날의 밸런스 게임 질문. 평일마다 다르고, 목록을 다 돌면 순서를 새로 섞는다 */
 function questionOf(date) {
   const n = weekdayNo(date);
@@ -309,11 +312,13 @@ export function createFun(store, changed = () => {}) {
     return t.vote.n;
   }
   const percent = ([a, b]) => { const x = Math.round((a / (a + b)) * 100); return [x, 100 - x]; };
-  /** 오늘의 5초 도전 기록(5초와의 차이, 1/100초). 이름 없이 숫자만 둔다. */
+  /** 오늘의 5초 도전 기록(1/100초). 이름 없이 숫자만, 5초에 가까운 차례로 둔다. */
   function fivesOf(date) {
-    if (!t.five || t.five.date !== date) t.five = { date, d: [] };
-    return t.five.d;
+    if (!t.five || t.five.date !== date || !t.five.r) t.five = { date, r: [] };
+    return t.five.r;
   }
+  const gapOf = (cs) => Math.abs(cs - 500);
+  const MEDALS = ['🥇', '🥈', '🥉'];
   const sec = (cs) => (cs / 100).toFixed(2);
 
   /** 칠판 제목 아래 표시. 밸런스 게임과 5초 도전 날에는 지금까지의 결과를 보인다. 다 껐으면 null */
@@ -330,25 +335,23 @@ export function createFun(store, changed = () => {}) {
       }
     }
     if (theme === 'five') {
-      const d = fivesOf(date);
-      if (d.length) return `⏱️ 5초 도전 · 오늘 최고 ${sec(Math.min(...d))}초 차이`;
+      const top = fivesOf(date).slice(0, 3);
+      if (top.length) return `⏱️ 5초 도전 ${top.map((cs, i) => `${MEDALS[i]} ${sec(cs)}`).join('  ')}`;
     }
     return TAGS[theme] || dayTag(date, settings);
   }
 
   /**
-   * 밥알이가 이번 달에 자란 정도. 우리 학교 이번 달 급식 기록 수가 곧 먹은 숟갈 수다(서버 기록이라 태블릿을 바꿔도 이어진다).
-   * 선물 하나에 드는 숟갈은 명단 인원에 맞춘다. 보통 이틀에 하나, 셋째 주쯤 다 자란다.
+   * 밥알이가 오늘 자란 정도. 날마다 작은 밥알로 시작해, 오늘 기록 하나가 밥 한 숟갈이 된다.
+   * 명단의 70%쯤이 먹으면 선물 8개를 다 받도록 선물 하나에 드는 숟갈을 정한다.
    */
-  function growth({ date, settings, today, staffCount }) {
-    if (!funConfig(settings).game || !t.synced || !staffCount) return null;
-    setDay(date);
-    const step = Math.max(3, Math.round(staffCount * 1.4));
-    const count = t.monAll + today;
+  function growth({ settings, today, staffCount }) {
+    if (!funConfig(settings).game || !staffCount) return null;
     const max = GIFTS.length;
-    const level = Math.min(max, Math.floor(count / step));
-    const into = count - level * step;
-    return { count, level, max, left: step - into, part: level >= max ? 1 : into / step, month: Number(date.slice(5, 7)) };
+    const step = Math.max(1, Math.round((staffCount * 0.7) / max));
+    const level = Math.min(max, Math.floor(today / step));
+    const into = today - level * step;
+    return { count: today, level, max, left: step - into, part: level >= max ? 1 : into / step, size: Math.min(1, today / (step * max)) };
   }
 
   /** 이번 달 놀이 점수(가위바위보) */
@@ -459,10 +462,19 @@ export function createFun(store, changed = () => {}) {
       const clock = h('span.fun-clock', '0.00');
       const btn = h('button.fun-go', { type: 'button' }, '시작');
       act.append(btn);
+      // 오늘 1·2·3위 기록. 방금 낸 기록이 들어 있으면 테두리를 두른다.
+      const topEl = h('p.fun-top');
+      const showTop = (mine) => {
+        const top = fivesOf(date).slice(0, 3);
+        const at = mine == null ? -1 : top.indexOf(mine);
+        topEl.replaceChildren(...top.map((cs, i) => h('span', { class: i === at ? 'me' : '' }, `${MEDALS[i]} ${i + 1}위 ${sec(cs)}초`)));
+        topEl.hidden = !top.length;
+        if (!topEl.isConnected) subEl.after(topEl);
+      };
       const result = (cs, again) => {
         const d = fivesOf(date);
-        const gap = Math.abs(cs - 500);
-        const rank = d.filter((x) => x < gap).length + 1;
+        const gap = gapOf(cs);
+        const rank = d.filter((x) => gapOf(x) < gap).length + 1;
         clock.textContent = sec(cs);
         clock.classList.remove('hide');
         clock.classList.add('end');
@@ -472,6 +484,7 @@ export function createFun(store, changed = () => {}) {
         const bits = [gap ? `5초보다 ${sec(gap)}초 ${cs < 500 ? '빨랐어요' : '늦었어요'}` : '오차 0.00초', `오늘 ${d.length}명 도전`];
         if (id && p.fiveBest != null) bits.push(`내 최고 기록 ${sec(p.fiveBest)}초 차이`);
         subEl.textContent = (again ? '오늘은 이미 도전하셨어요. ' : '') + bits.join(' · ');
+        showTop(cs);
         const card = mainEl.closest('.fun-card');
         if (card && !again && gap <= 10) card.classList.add('fun-big');
       };
@@ -480,13 +493,16 @@ export function createFun(store, changed = () => {}) {
         queueMicrotask(() => result(p.five.cs, true));
         return { art: '⏱️', mainEl, subEl, actions: act, ms: RESULT_MS };
       }
+      queueMicrotask(() => showTop());
       let t0 = 0;
       let over = false;
       const finish = (ms) => {
         over = true;
         const cs = Math.round(ms / 10);
-        const gap = Math.abs(cs - 500);
-        fivesOf(date).push(gap);
+        const gap = gapOf(cs);
+        const d = fivesOf(date);
+        d.push(cs);
+        d.sort((x, y) => gapOf(x) - gapOf(y));
         p.five = { date, cs };
         if (id) p.fiveBest = p.fiveBest == null ? gap : Math.min(p.fiveBest, gap);
         save();
@@ -534,15 +550,17 @@ export function createFun(store, changed = () => {}) {
       return { art: '⏱️', mainEl, subEl, actions: act, ms: GAME_MS };
     },
 
-    // 밥알이 키우기: 모두의 급식 기록이 숟갈이 되어 한 달 동안 함께 키운다
-    grow(s, { grown }) {
-      const spec = { artNode: svgSpan('.fun-rice', riceSvg(grown ? grown.level : 0)), main: pick(W.GROW_SAY) };
-      if (!grown) return { ...spec, sub: '화면 아래 밥알이에게 한 숟갈 주셨습니다.' };
-      const done = grown.level >= grown.max;
+    // 밥알이 키우기: 오늘 급식 기록이 숟갈이 되어 모두 함께 키운다
+    grow(s, { grown, gift }) {
+      if (!grown) return { artNode: svgSpan('.fun-rice', riceSvg(0)), main: pick(W.GROW_SAY), sub: '밥알이에게 한 숟갈 주셨습니다.' };
+      const art = svgSpan('.fun-rice', riceSvg(grown.level));
+      art.style.setProperty('--grow', growScale(grown));
       return {
-        ...spec,
-        sub: done ? `${grown.month}월 밥알이가 선물을 모두 받고 다 자랐어요. 지금까지 ${grown.count}숟갈!`
-          : `우리가 함께 먹인 밥 ${grown.count}숟갈 · ${grown.left}숟갈 더 먹으면 ${GIFTS[grown.level].n}${GIFTS[grown.level].o} 받아요`,
+        artNode: art,
+        main: gift ? `밥알이가 ${gift.n}${gift.o} 받았어요!` : pick(W.GROW_SAY),
+        sub: grown.level >= grown.max ? `오늘 ${grown.count}숟갈 먹고 다 자랐어요. 함께 키워 주셔서 고맙습니다!`
+          : `오늘 함께 먹인 밥 ${grown.count}숟갈 · ${grown.left}숟갈 더 먹으면 ${GIFTS[grown.level].n}${GIFTS[grown.level].o} 받아요`,
+        big: !!gift,
         actions: h('div.fun-act.fun-grow', h('div.rice-bar', h('span.rice-bar-fill', { style: { width: `${Math.round(grown.part * 100)}%` } })),
           h('span', `선물 ${grown.level}/${grown.max}`)),
       };
@@ -629,17 +647,10 @@ export function createFun(store, changed = () => {}) {
 
     let kind;
     let spec = plan.cfg.record && !only ? milestone(st) : null;
-    // 이 한 숟갈로 밥알이가 선물을 받게 되면 어느 날이든 알린다
-    const grown = growth({ date, settings, today: order, staffCount });
-    const before = growth({ date, settings, today: order - 1, staffCount });
-    if (!only && grown && grown.level > before.level) {
-      const g = GIFTS[grown.level - 1];
-      spec = {
-        artNode: svgSpan('.fun-rice', riceSvg(grown.level)),
-        main: grown.level === grown.max ? `밥알이가 ${g.n}까지 받고 다 자랐어요!` : `밥알이가 ${g.n}${g.o} 받았어요!`,
-        sub: `방금 그 한 숟갈이 ${grown.month}월 ${grown.count}번째 숟갈이었습니다. 함께 키워 주셔서 고맙습니다.`,
-      };
-    }
+    // 이 한 숟갈로 밥알이가 선물을 받게 되면 어떤 카드에서든 윗줄에 알린다
+    const grown = growth({ settings, today: order, staffCount });
+    const before = growth({ settings, today: order - 1, staffCount });
+    const gift = grown && grown.level > before.level ? GIFTS[grown.level - 1] : null;
     if (spec) {
       kind = 'milestone';
       spec.big = true;
@@ -648,7 +659,7 @@ export function createFun(store, changed = () => {}) {
       kind = plan.theme === 'mix' ? pick(plan.kinds) : plan.theme;
       if (plan.kinds.length > 1 && Math.random() < SURPRISE) kind = pick(plan.kinds.filter((k) => k !== kind));
       if (only) kind = only;
-      spec = makers[kind](s, { id, guest, date, settings, plan, st, grown, hold });
+      spec = makers[kind](s, { id, guest, date, settings, plan, st, grown, gift, hold });
       spec.label = KINDS[kind].label;
     }
 
@@ -659,7 +670,7 @@ export function createFun(store, changed = () => {}) {
     const el = h('div.fun-card', { class: `fun-${kind}${spec.big ? ' fun-big' : ''}` },
       h('div.fun-art', artEl),
       h('div.fun-text',
-        h('p.fun-kicker', [who, spec.label, ctx && ctx.label].filter(Boolean).join(' · ')),
+        h('p.fun-kicker', [who, gift && kind !== 'grow' ? `🍚 밥알이가 ${gift.n}${gift.o} 받았어요!` : null, spec.label, ctx && ctx.label].filter(Boolean).join(' · ')),
         mainEl, subEl),
       spec.actions || null,
       spec.big ? dust() : null);

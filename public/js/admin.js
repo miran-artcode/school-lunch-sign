@@ -822,7 +822,7 @@ function sectionSettings(el, { store, state, user }) {
       h('label.check', funCookie, h('span', '포춘쿠키 쪽지'),
         h('span.field-hint', '요일, 달, 기념일, 아래 학사일정에 맞춘 응원과 운세 한 줄. 같은 사람에게는 같은 문구가 한동안 다시 나오지 않습니다.')),
       h('label.check', funGame, h('span', '놀이'),
-        h('span.field-hint', '밸런스 게임(둘 중 하나를 고르면 오늘의 비율이 나옴), 5초 도전, 밥알이 키우기(이름을 누를 때마다 한 숟갈, 한 달 동안 선물 8개), 반찬 도감, 가위바위보. 끄면 화면 아래 밥알이도 자라지 않습니다.')),
+        h('span.field-hint', '밸런스 게임(둘 중 하나를 고르면 오늘의 비율이 나옴), 5초 도전, 밥알이 키우기(이름을 누를 때마다 한 숟갈 먹고 자라며 선물 8개를 받음, 날마다 새로 시작), 반찬 도감, 가위바위보. 끄면 화면 아래 밥알이도 자라지 않습니다.')),
       h('label.check', funRecord, h('span', '기록과 달성 축하'),
         h('span.field-hint', '이번 달 몇 번째 급식인지, 연속 급식, 오늘 첫 손님, 100번째·777번째·1004번째 급식 같은 달성 축하. 인터넷이 될 때 하루 한 번 서버 기록으로 횟수를 맞춥니다.')),
       h('label.field', h('span.field-label', '학사일정 (한 줄에 하나)'), eventsIn,

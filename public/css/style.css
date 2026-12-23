@@ -251,8 +251,12 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .fun-clock.end { color: #FFE07A; animation: fun-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
 .fun-go { width: 170px; background: #9CDCA0; font-size: 28px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 .fun-go.run { background: #FF8F86; }
+.fun-top { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.4; }
+.fun-top[hidden] { display: none; }
+.fun-top span { padding: 0 8px; border-radius: 8px; background: rgba(255, 255, 255, .1); }
+.fun-top .me { background: #FFE07A; color: #2A2420; }
 /* 밥알이 키우기 */
-.fun-rice { display: block; width: 84px; padding-top: 8px; }
+.fun-rice { display: block; width: 84px; padding-top: 8px; transform: scale(var(--grow, 1)); transform-origin: 50% 94%; }
 .fun-act.fun-grow { flex-direction: column; gap: 6px; width: 200px; font-size: 16px; font-weight: 600; color: var(--chalk-dim); }
 .rice-bar { width: 100%; height: 14px; padding: 3px; border-radius: 99px; background: rgba(59, 52, 46, .14); }
 .fun-act .rice-bar { background: rgba(255, 255, 255, .16); }
@@ -267,6 +271,8 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 @media (max-width: 600px) {
   .fun-balance .fun-sub, .fun-five .fun-sub, .fun-grow .fun-sub { white-space: normal; }
   .fun-pick { font-size: 18px; }
+  .fun-top { font-size: 13px; }
+  .fun-top span { padding: 0 5px; }
   .k-mascot .rice-cap { font-size: 13px; white-space: normal; }
   .fun-card.fun-grow > .fun-act { display: none; }
 }
@@ -278,7 +284,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 @keyframes fun-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg) scale(1.08); } 75% { transform: rotate(10deg) scale(1.08); } }
 @keyframes fun-dust { 0% { opacity: 0; transform: translateY(0) rotate(0); } 15% { opacity: .95; } 100% { opacity: 0; transform: translateY(120px) rotate(200deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .fun-card, .fun-art, .fun-main, .fun-big .fun-art, .fun-rps-bob, .fun-vote-fill, .fun-clock.end, .rice-fig.eat .rice-mouth, .rice-fig.eat .rice-cheek { animation: none; }
+  .fun-card, .fun-art, .fun-main, .fun-big .fun-art, .fun-rps-bob, .fun-vote-fill, .fun-clock.end, .rice-fig.eat .rice-mouth, .rice-fig.eat .rice-cheek, .rice-fig.eat .rice-svg { animation: none; }
   .fun-dust { display: none; }
 }
 
@@ -375,6 +381,14 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .rice-fig .rice-svg { height: 100%; }
 .rice-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .rice-fig { transform: scale(var(--grow, 1)); transform-origin: 50% 94%; transition: transform .8s cubic-bezier(.3, 1.5, .5, 1); }
+.rice-fig.eat .rice-svg { animation: rice-gulp .5s ease-out; }
+@keyframes rice-gulp { 0% { transform: none; } 35% { transform: scale(1.14, .9); } 70% { transform: scale(.95, 1.08); } 100% { transform: none; } }
+.rice-fig .rice-svg, .k-mini .rice-svg { transform-origin: 50% 94%; }
+/* 칠판 가운데 작은 밥알이 */
+.k-mini { flex: none; align-self: stretch; display: flex; align-items: flex-end; gap: 10px; margin: -4px auto; font-size: 16px; font-weight: 600; color: var(--chalk-dim); }
+.k-mini-fig { width: 92px; transform: scale(var(--grow, 1)); transform-origin: 50% 94%; transition: transform .8s cubic-bezier(.3, 1.5, .5, 1); }
+.k-mini .rice-limb, .fun-rice .rice-limb { stroke: #F4F2EA; }
+@media (max-width: 1080px) { .k-mini { display: none; } }
 .rice-side { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 12px; padding-bottom: calc(var(--fig) * .1); }
 .k-mascot.growing .rice-bubble { margin-bottom: calc(var(--fig) * .14); }
 .rice-meter { width: min(250px, 46vw); padding-left: 4px; }
