@@ -116,6 +116,10 @@ export function createDemoStore() {
     async getMealsInRange(from, to) {
       return Object.values(data.meals).filter((m) => m.date >= from && m.date <= to).map(mealOut);
     },
+    /** 식사 기록 개수. staffId를 주면 그 사람 것만 */
+    async countMeals(staffId) {
+      return Object.values(data.meals).filter((m) => !staffId || m.staffId === staffId).length;
+    },
     async getSignsInRange(from, to) {
       const out = {};
       Object.entries(data.signs).forEach(([id, s]) => { if (s.date >= from && s.date <= to) out[id] = s.data; });
