@@ -1,4 +1,4 @@
-// 관리 화면: 오늘 현황, 명단, 기간 집계, 설정
+// 관리 화면: 오늘 현황, 명단, 기간 집계, 설정, 사용설명서
 import {
   h, put, todayStr, timeStr, dateLabel, shiftDate, TYPES, TYPE_KEYS, TYPE_INFO, TYPE_COLORS,
   typeCountText, normalizeTypes, colorOf, newWalkInId, byName,
@@ -8,12 +8,14 @@ import {
 import { buildPeriod, dayHeadText, priceOf } from './month.js';
 import { printDaily, printPeriod } from './print.js';
 import { downloadPeriodXlsx } from './export.js';
+import { sectionGuide } from './guide.js';
 
 const SECTIONS = [
   { key: 'today', label: '오늘 현황', render: sectionToday },
   { key: 'staff', label: '명단', render: sectionStaff },
   { key: 'month', label: '기간 집계', render: sectionPeriod },
   { key: 'settings', label: '설정', render: sectionSettings },
+  { key: 'guide', label: '사용설명서', render: sectionGuide },
 ];
 
 export function renderAdmin(root, ctx) {
