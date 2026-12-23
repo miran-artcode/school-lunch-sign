@@ -411,6 +411,8 @@ export function renderKiosk(root, { store }) {
     if (!c) { hideFun(); return; }
     funEl.replaceChildren(c.el);
     funEl.hidden = false;
+    // 명단을 내려 칠판이 가려져 있으면 카드를 화면 맨 위에 붙여 띄운다
+    funEl.classList.toggle('pinned', funEl.parentElement.getBoundingClientRect().top < 0);
     holdFun(c.ms);
   }
   function holdFun(ms) {

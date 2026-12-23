@@ -191,14 +191,13 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
   font-size: 17px; font-weight: 600; line-height: 1.5; letter-spacing: -0.01em; color: var(--chalk);
 }
 .k-fun-tag[hidden] { display: none; }
-.fun-tag-shape { display: inline-flex; width: 21px; height: 21px; }
-.fun-tag-shape svg, .fun-stamp-art svg { width: 100%; height: 100%; display: block; }
 .k-fun {
   position: absolute; left: 0; right: 0; top: 0; min-height: 100%; z-index: 3;
   display: flex; border-radius: inherit; background: inherit; box-shadow: inherit; color: var(--chalk);
   overflow: hidden; cursor: pointer;
 }
 .k-fun[hidden] { display: none; }
+.k-fun.pinned { position: fixed; left: 32px; right: 32px; top: 8px; min-height: 104px; z-index: 20; border-radius: 12px; }
 .fun-card {
   position: relative; flex: 1; min-width: 0;
   display: flex; align-items: center; gap: 22px; padding: 8px 28px;
@@ -206,7 +205,6 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 }
 .fun-art { flex: none; width: 70px; display: flex; justify-content: center; animation: fun-pop .6s cubic-bezier(.2, 1.4, .4, 1) .08s both; }
 .fun-emoji { font-size: 54px; line-height: 1; }
-.fun-stamp-art { display: block; width: 62px; height: 62px; }
 .fun-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .fun-kicker, .fun-sub { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--chalk-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fun-sub { font-weight: 500; }
@@ -227,6 +225,50 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 }
 .fun-hand:active { background: rgba(255, 255, 255, .22); transform: scale(.96); }
 .fun-rps-bob { font-size: 46px; line-height: 1; animation: fun-pop .5s cubic-bezier(.2, 1.4, .4, 1) both; }
+.fun-seal, .fun-book-cell { display: block; position: relative; }
+.fun-seal svg, .fun-book-cell svg { display: block; width: 100%; height: 100%; }
+/* 행운 도장: 종이 조각 위에 돌도장이 내려와 찍고 올라가면 붉은 인영이 남는다 */
+.fun-stamp .fun-art { width: 86px; animation: none; }
+.fun-seal { width: 82px; height: 82px; padding: 5px; border-radius: 6px; background: #FFF9EF; color: #D8CDBB; }
+.fun-seal-stone {
+  position: absolute; left: 7px; right: 7px; bottom: 5px; height: 104px; border-radius: 8px 8px 3px 3px;
+  background: linear-gradient(90deg, #8D9A90, #C9D2C8 38%, #A5B1A7 70%, #7C897F); border-bottom: 7px solid #A8251F;
+  animation: seal-stone 1s cubic-bezier(.5, 0, .3, 1) both;
+}
+.fun-seal.press svg { animation: seal-ink .01s linear .45s both; }
+.fun-seal.press { animation: seal-thud .22s ease-out .4s; }
+.fun-seal-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 25px; animation-delay: .7s; }
+.fun-seal-main strong { font-size: 29px; font-weight: 800; color: #FFE07A; }
+.fun-sub.fun-seal-why { white-space: normal; color: var(--chalk); }
+.fun-seal-note { white-space: normal; }
+.fun-wish {
+  min-width: 124px; min-height: 66px; padding: 6px 12px; border-radius: 14px;
+  border: 2px solid rgba(244, 242, 234, .55); background: rgba(255, 255, 255, .07); color: var(--chalk);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.3;
+}
+.fun-wish strong { font-size: 22px; }
+.fun-wish span { font-size: 14px; color: #C9D8CF; white-space: nowrap; }
+.fun-wish:active { background: rgba(255, 255, 255, .22); transform: scale(.96); }
+.fun-book { flex-direction: column; gap: 4px; }
+.fun-book-row { display: flex; gap: 6px; padding: 5px; border-radius: 6px; background: #FFF9EF; }
+.fun-book-cell { width: 42px; height: 42px; color: #CDC2B0; }
+.fun-book-cell.now { animation: fun-pop .5s cubic-bezier(.2, 1.4, .4, 1) 1s both; }
+.fun-book-cap { font-size: 14px; font-weight: 600; color: var(--chalk-dim); white-space: nowrap; }
+@keyframes seal-stone { 0% { transform: translateY(-120px); opacity: 0; } 25% { opacity: 1; } 45%, 62% { transform: none; opacity: 1; } 100% { transform: translateY(-125px); opacity: 0; } }
+@keyframes seal-ink { from { opacity: 0; } to { opacity: 1; } }
+@keyframes seal-thud { 40% { transform: translateY(3px) scale(.97); } }
+/* 세로로 둔 태블릿과 휴대전화: 고르는 버튼과 인보를 아랫줄로 내린다 */
+@media (max-width: 1080px) {
+  .fun-stamp { flex-wrap: wrap; gap: 8px 16px; }
+  .fun-stamp .fun-text { flex-basis: calc(100% - 110px); }
+  .fun-stamp .fun-wishes { width: 100%; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .fun-stamp .fun-book { width: 100%; flex-direction: row; gap: 12px; }
+  .fun-wish { min-width: 0; padding: 6px 4px; }
+}
+@media (max-width: 600px) {
+  .fun-stamp .fun-wishes { grid-template-columns: repeat(2, 1fr); }
+  .fun-stamp .fun-sub { white-space: normal; }
+}
 .fun-dust { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .fun-dust span { position: absolute; top: -12px; font-size: 15px; opacity: 0; animation: fun-dust 2.6s ease-in 2 both; }
 @keyframes fun-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -235,7 +277,8 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 @keyframes fun-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-10deg) scale(1.08); } 75% { transform: rotate(10deg) scale(1.08); } }
 @keyframes fun-dust { 0% { opacity: 0; transform: translateY(0) rotate(0); } 15% { opacity: .95; } 100% { opacity: 0; transform: translateY(120px) rotate(200deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .fun-card, .fun-art, .fun-main, .fun-big .fun-art, .fun-rps-bob { animation: none; }
+  .fun-card, .fun-art, .fun-main, .fun-big .fun-art, .fun-rps-bob, .fun-seal.press, .fun-seal.press svg, .fun-book-cell.now { animation: none; }
+  .fun-seal-stone { display: none; }
   .fun-dust { display: none; }
 }
 
@@ -680,12 +723,11 @@ label.inline { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;
   .k-title { font-size: 20px; }
   .k-date, .k-clock { font-size: 26px; }
   .k-clock { margin-left: 12px; padding-left: 12px; }
+  .k-fun.pinned { left: 14px; right: 14px; }
   .k-fun-tag { font-size: 13px; padding: 1px 9px; }
-  .fun-tag-shape { width: 16px; height: 16px; }
   .fun-card { gap: 12px; padding: 6px 14px; }
   .fun-art { width: 44px; }
   .fun-emoji { font-size: 36px; }
-  .fun-stamp-art { width: 42px; height: 42px; }
   .fun-kicker, .fun-sub { font-size: 12.5px; }
   .fun-main { font-size: 19px; }
   .fun-main.long { font-size: 16px; }

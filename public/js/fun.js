@@ -1,15 +1,19 @@
 // 체크 화면 재미 요소: 이름을 눌러 기록한 뒤 칠판 자리에 몇 초 동안 쪽지, 놀이, 기록을 보여 준다.
 // 식사 기록에는 손대지 않는다. 기록이 먼저 되고 재미 요소는 그 뒤에 덤으로 뜬다.
 // 글과 그림은 이 파일과 fun-words.js에 있어 인터넷이 끊겨도 나온다.
-// 사람마다 횟수, 반찬 도감, 놀이 점수는 이 태블릿(localStorage)에 둔다.
+// 사람마다 횟수, 도장 인보, 반찬 도감, 놀이 점수는 이 태블릿(localStorage)에 둔다.
 // 인터넷이 될 때 하루 한 번 서버 기록으로 횟수를 맞추고, 끊긴 동안에는 태블릿이 센 값으로 이어 간다.
 import { h, shiftDate, isWeekend, parseDate, honorOf, isWalkInId } from './util.js';
 import * as W from './fun-words.js';
+import { WISHES, SEALS, sealSvg, blankSvg } from './seals.js';
 
 const SHOW_MS = 6500; // 보통 쪽지가 떠 있는 시간
 const BIG_MS = 9000; // 달성 축하
 const GAME_MS = 10000; // 가위바위보를 고르기를 기다리는 시간
 const AFTER_PLAY_MS = 5000; // 가위바위보 결과를 보여 주는 시간
+const SEAL_ASK_MS = 12000; // 행운 도장: 마음을 고르기를 기다리는 시간
+const SEAL_MS = 11000; // 행운 도장: 찍힌 도장과 뜻풀이를 보여 주는 시간
+const TALLY_MIN = 5; // 오늘 고른 사람이 이만큼 모여야 '오늘 많이 고른 마음'을 보인다(누가 골랐는지 짐작하지 못하게)
 const SURPRISE = 0.2; // 오늘의 종류 대신 다른 종류가 깜짝 나올 확률
 const WINDOW_DAYS = 35; // 연속 급식을 셀 때 서버에서 읽는 날수
 
@@ -49,13 +53,14 @@ const fill = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => (o[k] == null ? '' : o[
 // ── 종류와 오늘의 종류 ──
 const KINDS = {
   cookie: { group: 'cookie', label: '🥠 오늘의 포춘쿠키' },
-  stamp: { group: 'game', label: '🎯 행운 도장 뽑기' },
+  stamp: { group: 'game', label: '행운 도장' },
   side: { group: 'game', label: '🍱 반찬 도감 뽑기' },
   rps: { group: 'game', label: '✊ 밥알이와 가위바위보' },
   record: { group: 'record', label: '📒 이달의 기록' },
 };
 const THEMES = ['cookie', 'stamp', 'record', 'side', 'rps', 'mix'];
 const TAGS = {
+  stamp: '오늘은 행운 도장 날',
   cookie: '🥠 오늘은 포춘쿠키 날',
   record: '📒 오늘은 이달의 기록 날',
   side: '🍱 오늘은 반찬 도감 뽑기 날',
@@ -92,23 +97,9 @@ export function dayPlan(date, settings) {
   const c = Math.floor(n / THEMES.length);
   let theme = cycleOrder(c)[n - c * THEMES.length];
   if (theme === 'mix' ? kinds.length < 2 : !kinds.includes(theme)) theme = kinds[hash('alt:' + date) % kinds.length];
-  const r = rng(hash('stamp:' + date));
-  const target = { shape: Math.floor(r() * W.STAMP_SHAPES.length), color: Math.floor(r() * W.STAMP_COLORS.length) };
-  return { theme, kinds, target, cfg };
+  return { theme, kinds, cfg };
 }
 
-// ── 행운 도장 그림 ──
-const SHAPE_D = [
-  '<circle cx="24" cy="24" r="17"/>',
-  '<path d="M24 6 42 39H6z"/>',
-  '<rect x="8" y="8" width="32" height="32" rx="4"/>',
-  '<path d="M24 5l5.6 11.9 13 1.6-9.6 8.9 2.5 12.9L24 33.9 12.5 40.3 15 27.4 5.4 18.5l13-1.6z"/>',
-  '<path d="M24 41S9 31.8 9 20.9C9 15 13 11 18 11c3 0 5 1.6 6 3.6 1-2 3-3.6 6-3.6 5 0 9 4 9 9.9C39 31.8 24 41 24 41z"/>',
-];
-function stampSvg(shape, color) {
-  return `<svg class="fun-shape" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g fill="${W.STAMP_COLORS[color].c}" stroke="rgba(255,255,255,.85)" stroke-width="2" stroke-linejoin="round">${SHAPE_D[shape]}</g></svg>`;
-}
-const stampName = (shape, color) => `${W.STAMP_COLORS[color].n} ${W.STAMP_SHAPES[shape]}`;
 function svgSpan(cls, html) {
   const el = h('span' + cls);
   el.innerHTML = html; // 고정된 그림이라 사용자 입력이 섞이지 않는다
@@ -119,10 +110,6 @@ function svgSpan(cls, html) {
 export function dayTag(date, settings) {
   const plan = dayPlan(date, settings);
   if (!plan) return null;
-  if (plan.theme === 'stamp') {
-    const { shape, color } = plan.target;
-    return ['🎯 오늘의 행운 도장 ', svgSpan('.fun-tag-shape', stampSvg(shape, color)), ` ${stampName(shape, color)}`];
-  }
   return TAGS[plan.theme];
 }
 
@@ -202,6 +189,9 @@ export function createFun(store) {
   try { t = JSON.parse(localStorage.getItem(KEY)); } catch { t = null; }
   if (!t || t.v !== 1) t = blank();
   let syncing = false;
+  // 체험 모드에서만: 주소에 ?demo&play=stamp처럼 적으면 날짜와 상관없이 그 종류만 나온다(확인용)
+  const asked = store.mode === 'demo' ? new URLSearchParams(location.search).get('play') : null;
+  const only = asked && Object.hasOwn(KINDS, asked) ? asked : null;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(t)); } catch { /* 저장 공간 없음: 이번 값만 잃는다 */ } };
   const play = (id) => t.play[id] || (t.play[id] = {});
 
@@ -297,10 +287,34 @@ export function createFun(store) {
     if (keys.length > 40) keys.slice(0, keys.length - 40).forEach((x) => { if (x !== 'g') delete k[x]; });
     return pool[cur[n % len]];
   }
-  /** 이번 달 놀이 점수(행운 도장, 가위바위보) */
+  /** 오늘 마음마다 몇 명이 골랐는지. 이름은 남기지 않고 수만 센다. */
+  function tallyOf(date) {
+    if (!t.wish || t.wish.date !== date) t.wish = { date, n: {} };
+    return t.wish.n;
+  }
+  /**
+   * 고른 마음의 도장 한 점을 찍는다. 그 마음의 네 점을 다 모을 때까지는 없는 도장만 나온다.
+   * p.seals: { 도장 id: 받은 횟수 }, p.sealDay: 오늘 이미 받은 도장(취소하고 다시 기록해도 하루 한 점)
+   */
+  function drawSeal(id, wishId, date) {
+    const pool = SEALS.filter((x) => x.wish === wishId);
+    const tally = tallyOf(date);
+    tally[wishId] = (tally[wishId] || 0) + 1;
+    if (!id) { save(); return { seal: pick(pool), isNew: false }; }
+    const p = play(id);
+    const got = p.seals || (p.seals = {});
+    const least = Math.min(...pool.map((x) => got[x.id] || 0));
+    const seal = pick(pool.filter((x) => (got[x.id] || 0) === least));
+    got[seal.id] = least + 1;
+    p.sealDay = { date, id: seal.id };
+    save();
+    return { seal, isNew: least === 0 };
+  }
+
+  /** 이번 달 놀이 점수(가위바위보) */
   function monthPlay(id) {
     const p = play(id);
-    if (p.ym !== t.month) { p.ym = t.month; p.lp = 0; p.rw = 0; }
+    if (p.ym !== t.month) { p.ym = t.month; p.rw = 0; }
     return p;
   }
 
@@ -352,22 +366,65 @@ export function createFun(store) {
       return { art: '🥠', main: nextOf(id, 'g', W.FORTUNES), sub: luckyLine() };
     },
 
-    stamp(s, { id, guest, plan }) {
-      const { target } = plan;
-      const shape = rand(W.STAMP_SHAPES.length);
-      const color = rand(W.STAMP_COLORS.length);
-      const hitS = shape === target.shape;
-      const hitC = color === target.color;
-      const res = hitS && hitC ? 'exact' : hitS ? 'shape' : hitC ? 'color' : 'miss';
-      const pts = { exact: 3, shape: 1, color: 1, miss: 0 }[res];
-      let sub = `오늘의 행운 도장 ${stampName(target.shape, target.color)} · 뽑은 도장 ${stampName(shape, color)}`;
-      if (!guest) {
-        const p = monthPlay(id);
-        p.lp = (p.lp || 0) + pts;
-        save();
-        sub += ` · 이번 달 행운 점수 ${p.lp}점`;
+    // 행운 도장: 오늘 필요한 마음을 고르면 그 마음을 담은 전통 문양 도장이 찍히고, 뜻풀이가 나온다.
+    stamp(s, { id, date, hold }) {
+      const art = h('span.fun-seal');
+      const mainEl = h('p.fun-main', '오늘 나에게 필요한 마음은?');
+      const subEl = h('p.fun-sub', '하나 고르면 그 마음을 담은 옛 문양 도장을 찍어 드립니다.');
+      const act = h('div.fun-act');
+      const show = ({ seal, isNew }, again) => {
+        const wish = WISHES.find((w) => w.id === seal.wish);
+        const got = (id && play(id).seals) || {};
+        const mine = SEALS.filter((x) => x.wish === wish.id);
+        const have = SEALS.filter((x) => got[x.id]).length;
+        const setDone = isNew && mine.every((x) => got[x.id]);
+        const allDone = isNew && have === SEALS.length;
+        art.className = `fun-seal${again ? '' : ' press'}`;
+        art.innerHTML = sealSvg(seal); // 고정된 그림이라 사용자 입력이 섞이지 않는다
+        if (!again) art.append(h('span.fun-seal-stone', { 'aria-hidden': 'true' }));
+        mainEl.replaceWith(h('p.fun-main.fun-seal-main', h('strong', seal.n), seal.mean));
+        // 오늘 많이 고른 마음(이름 없이 수만)
+        const tally = tallyOf(date);
+        const sum = Object.values(tally).reduce((x, y) => x + y, 0);
+        const same = tally[wish.id] || 0;
+        const notes = [
+          again ? '오늘 이미 받은 도장입니다.' : null,
+          allDone ? `도장 ${SEALS.length}점을 모두 모아 인보를 완성하셨습니다!`
+            : setDone ? `${wish.n} 도장 네 점을 다 모으셨습니다!` : null,
+          sum >= TALLY_MIN && same > 1 ? `오늘 ${sum}명 가운데 ${same}명이 ${wish.n}${wish.obj} 골랐습니다.` : null,
+        ].filter(Boolean);
+        subEl.textContent = seal.why;
+        subEl.classList.add('fun-seal-why');
+        if (notes.length) subEl.after(h('p.fun-sub.fun-seal-note', notes.join(' ')));
+        if (id) {
+          act.className = 'fun-act fun-book';
+          act.replaceChildren(
+            h('div.fun-book-row', mine.map((x) => {
+              const cell = svgSpan('.fun-book-cell', got[x.id] ? sealSvg(x) : blankSvg(x.wish));
+              if (x === seal) cell.classList.add('now');
+              return cell;
+            })),
+            h('p.fun-book-cap', `${wish.n} ${mine.filter((x) => got[x.id]).length}/${mine.length} · 내 인보 ${have}/${SEALS.length}`));
+        } else act.remove();
+      };
+      const old = id && play(id).sealDay;
+      const oldSeal = old && old.date === date && SEALS.find((x) => x.id === old.id);
+      if (oldSeal) {
+        // 카드 틀에 붙은 뒤에 바꿔 그린다
+        queueMicrotask(() => show({ seal: oldSeal, isNew: false }, true));
+        return { artNode: art, mainEl, subEl, actions: act, ms: SEAL_MS };
       }
-      return { artNode: svgSpan('.fun-stamp-art', stampSvg(shape, color)), main: (pts ? `+${pts}점 ` : '') + pick(W.STAMP[res]), sub, big: res === 'exact' };
+      art.innerHTML = blankSvg('calm');
+      act.classList.add('fun-wishes');
+      act.append(...WISHES.map((w) => h('button.fun-wish', {
+        type: 'button',
+        onclick: (e) => {
+          e.stopPropagation();
+          show(drawSeal(id, w.id, date));
+          hold(SEAL_MS);
+        },
+      }, h('strong', w.n), h('span', w.hint))));
+      return { artNode: art, mainEl, subEl, actions: act, ms: SEAL_ASK_MS };
     },
 
     side(s, { id, guest }) {
@@ -450,7 +507,7 @@ export function createFun(store) {
     const who = `${s.name} ${honorOf(s.type)}`;
 
     let kind;
-    let spec = plan.cfg.record ? milestone(st) : null;
+    let spec = plan.cfg.record && !only ? milestone(st) : null;
     if (spec) {
       kind = 'milestone';
       spec.big = true;
@@ -458,6 +515,7 @@ export function createFun(store) {
     } else {
       kind = plan.theme === 'mix' ? pick(plan.kinds) : plan.theme;
       if (plan.kinds.length > 1 && Math.random() < SURPRISE) kind = pick(plan.kinds.filter((k) => k !== kind));
+      if (only) kind = only;
       spec = makers[kind](s, { id, guest, date, settings, plan, st, hold });
       spec.label = KINDS[kind].label;
     }
@@ -479,7 +537,7 @@ export function createFun(store) {
   /** 축하 카드에 흩날리는 분필 가루 */
   function dust() {
     return h('div.fun-dust', { 'aria-hidden': 'true' }, Array.from({ length: 14 }, (_, i) => h('span', {
-      style: { left: `${4 + i * 7 + rand(5)}%`, animationDelay: `${(rand(90) / 100).toFixed(2)}s`, color: W.STAMP_COLORS[i % 4].c },
+      style: { left: `${4 + i * 7 + rand(5)}%`, animationDelay: `${(rand(90) / 100).toFixed(2)}s`, color: W.DUST_COLORS[i % 4] },
     }, i % 3 ? '✦' : '★')));
   }
 
