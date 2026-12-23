@@ -2,9 +2,10 @@
 import {
   h, todayStr, timeStr, dateLabel, TYPES, TYPE_KEYS, TYPE_INFO, CANCEL_MINUTES, CHO_FILTERS, initialOf, byName,
   isWalkInId, newWalkInId, honorOf,
-  toast, openModal, friendlyError,
+  toast, openModal, friendlyError, put,
 } from './util.js';
 import { openSignPad } from './signpad.js';
+import { createFun, dayTag, funConfig } from './fun.js';
 
 const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼을 보인다
 const PENDING_NOTICE_MS = 4000;
@@ -97,6 +98,11 @@ export function renderKiosk(root, { store }) {
   const stampedAt = new Map(); // staffId → 이 태블릿에서 방금 기록한 시각(도장 효과)
   let lastTap = { id: null, at: 0 };
   let resetTimer = 0;
+  // 재미 요소(fun.js): 기록한 뒤 칠판 자리에 잠깐 뜨는 쪽지·놀이·기록
+  const fun = createFun(store);
+  let funTimer = 0;
+  let funTagKey = '';
+  let mealsReady = false;
 
   // ── 뼈대 ──
   const titleText = h('span');
@@ -108,6 +114,9 @@ export function renderKiosk(root, { store }) {
   const choEl = h('div.k-cho', { role: 'toolbar', 'aria-label': '이름 첫 글자' });
   const gridEl = h('div.k-grid');
   const blockEl = h('div.k-block', { hidden: true });
+  const funTagEl = h('p.k-fun-tag', { hidden: true });
+  // 칠판을 덮는 카드 자리. 카드를 누르면 바로 닫힌다(가위바위보 버튼은 빼고).
+  const funEl = h('div.k-fun', { hidden: true, role: 'status', 'aria-live': 'polite', onclick: () => hideFun() });
   const mascotEl = riceMascot();
   // 명단 아래 남은 빈칸의 높이를 재서 캐릭터 크기를 맞춘다
   const roomObs = new ResizeObserver(([e]) => mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px'));
@@ -117,9 +126,10 @@ export function renderKiosk(root, { store }) {
   const view = h('div.kiosk',
     h('header.k-board',
       h('div.k-board-face',
-        titleEl,
+        h('div.k-board-head', titleEl, funTagEl),
         // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
-        h('div.k-now', dateEl, clockEl)),
+        h('div.k-now', dateEl, clockEl),
+        funEl),
       h('div.k-ledge', { 'aria-hidden': 'true' }, h('span.k-chalk'))),
     netEl,
     h('main.k-body',
@@ -132,8 +142,8 @@ export function renderKiosk(root, { store }) {
   view.addEventListener('pointerdown', () => { if (resetTimer) scheduleReset(); });
 
   // ── 데이터 구독 ──
-  const unsubStaff = store.watchStaff((list) => { staff = list.filter((s) => s.active !== false).sort(byName); draw(); });
-  const unsubSettings = store.watchSettings((s) => { settings = s || {}; draw(); });
+  const unsubStaff = store.watchStaff((list) => { staff = list.filter((s) => s.active !== false).sort(byName); draw(); syncFun(); });
+  const unsubSettings = store.watchSettings((s) => { settings = s || {}; draw(); syncFun(); });
   function watchMeals() {
     unsubMeals();
     unsubCancels();
@@ -149,6 +159,7 @@ export function renderKiosk(root, { store }) {
     unsubMeals = store.watchMealsByDate(date, (list, hasPending) => {
       meals = new Map(list.map((m) => [m.staffId, m]));
       pending = hasPending;
+      if (!mealsReady) { mealsReady = true; setTimeout(syncFun, 0); }
       // 올리는 데 잠깐 걸리는 건 알리지 않고, 몇 초 넘게 밀릴 때만 띠를 보인다
       if (!pending) pendingSince = 0;
       else if (!pendingSince) { pendingSince = Date.now(); setTimeout(draw, PENDING_NOTICE_MS + 100); }
@@ -162,14 +173,19 @@ export function renderKiosk(root, { store }) {
     const now = new Date();
     clockEl.textContent = timeStr(now);
     const t = todayStr(now);
-    if (t !== date) { date = t; skipNoMeal = false; watchMeals(); }
+    if (t !== date) {
+      // 어제 기록을 재미 요소의 횟수에 더해 둔다(인터넷이 끊겨도 이어서 센다)
+      fun.rollDay(date, t, [...meals.values()], staff.map((s) => s.id));
+      hideFun();
+      date = t; skipNoMeal = false; mealsReady = false; watchMeals();
+    }
     for (const [id, at] of stampedAt) if (now - at > STAMP_MS) stampedAt.delete(id);
   }
   tick();
   const timer = setInterval(tick, 5000);
 
   // ── 연결 상태 ──
-  const onNet = () => draw();
+  const onNet = () => { draw(); syncFun(); };
   window.addEventListener('online', onNet);
   window.addEventListener('offline', onNet);
 
@@ -198,6 +214,15 @@ export function renderKiosk(root, { store }) {
     titleText.textContent = title;
     document.title = title;
     dateEl.textContent = dateLabel(date);
+    // 칠판 제목 아래 '오늘은 ○○ 날'. 날짜나 설정이 바뀔 때만 다시 그린다.
+    const tagKey = date + JSON.stringify(funConfig(settings));
+    if (tagKey !== funTagKey) {
+      funTagKey = tagKey;
+      const tag = dayTag(date, settings);
+      put(funTagEl, tag);
+      funTagEl.hidden = !tag;
+      if (!tag) hideFun();
+    }
 
     const offline = !navigator.onLine;
     const waiting = [...meals.values()].filter((m) => m.pending).length;
@@ -362,14 +387,46 @@ export function renderKiosk(root, { store }) {
       }
       stampedAt.set(s.id, Date.now());
       lastTap = { id: s.id, at: Date.now() };
+      const order = [...meals.keys()].filter((id) => id !== s.id).length + 1; // 오늘 몇 번째 기록인지
       const { done } = store.checkIn({ date, staff: s, by: 'kiosk', sign });
       // 연결이 느려도 줄이 밀리지 않도록 기다리지 않고, 실패하면 알린다
       done.catch((e) => toast(`${s.name}: ${friendlyError(e)}`, 'error', 5000));
       reveal(s.id);
       scheduleReset();
+      showFun(s, order);
     } finally {
       busy = false;
     }
+  }
+
+  // ── 재미 요소 ──
+  /** 기록한 뒤 칠판 자리에 카드를 잠깐 띄운다. 카드에 문제가 생겨도 기록에는 영향이 없다. */
+  function showFun(s, order) {
+    let c = null;
+    try {
+      c = fun.card(s, { date, settings, order, hold: holdFun });
+    } catch (e) {
+      console.warn('[fun]', e);
+    }
+    if (!c) { hideFun(); return; }
+    funEl.replaceChildren(c.el);
+    funEl.hidden = false;
+    holdFun(c.ms);
+  }
+  function holdFun(ms) {
+    clearTimeout(funTimer);
+    funTimer = setTimeout(hideFun, ms);
+  }
+  function hideFun() {
+    clearTimeout(funTimer);
+    funTimer = 0;
+    funEl.hidden = true;
+    funEl.replaceChildren();
+  }
+  /** 하루 한 번, 인터넷이 될 때 서버 기록으로 횟수를 맞춘다(기록 쪽을 끄면 하지 않는다) */
+  function syncFun() {
+    if (!mealsReady || !staff.length || !funConfig(settings).record) return;
+    fun.sync({ date, staffIds: staff.map((s) => s.id), todayMeals: () => meals, dateNow: () => date });
   }
 
   /** 방금 기록한 칸이 화면 밖이면 보이게 한다(이름 적고 기록한 칸은 맨 끝에 생긴다) */
@@ -428,6 +485,7 @@ export function renderKiosk(root, { store }) {
     unsubStaff(); unsubSettings(); unsubMeals(); unsubCancels();
     clearInterval(timer);
     clearTimeout(resetTimer);
+    clearTimeout(funTimer);
     window.removeEventListener('online', onNet);
     window.removeEventListener('offline', onNet);
     document.removeEventListener('visibilitychange', onVis);

@@ -9,6 +9,7 @@ import { buildPeriod, dayHeadText, priceOf } from './month.js';
 import { printDaily, printPeriod } from './print.js';
 import { downloadPeriodXlsx } from './export.js';
 import { sectionGuide } from './guide.js';
+import { funConfig, dayTag, eventsOn } from './fun.js';
 
 const SECTIONS = [
   { key: 'today', label: '오늘 현황', render: sectionToday },
@@ -635,6 +636,42 @@ function sectionSettings(el, { store, state, user }) {
     },
   }, '설정 저장');
 
+  // ── 재미 요소(체크 화면에서 기록한 뒤 칠판에 잠깐 뜨는 쪽지·놀이·기록) ──
+  const funOn = h('input', { type: 'checkbox' });
+  const funCookie = h('input', { type: 'checkbox' });
+  const funGame = h('input', { type: 'checkbox' });
+  const funRecord = h('input', { type: 'checkbox' });
+  const eventsIn = h('textarea.events-in', {
+    rows: 6, maxlength: 4000, spellcheck: false, 'aria-label': '학사일정',
+    placeholder: '12-24 방학식\n12-15~12-19 기말고사\n2027-03-02 개학',
+  });
+  const funToday = h('span');
+  const eventsToday = h('p.muted.small');
+  let funDirty = false;
+  const funParts = [funCookie, funGame, funRecord];
+  const syncFunParts = () => funParts.forEach((x) => { x.disabled = !funOn.checked; });
+  const markFun = () => { funDirty = true; funSave.disabled = false; syncFunParts(); showEventsToday(); };
+  [funOn, ...funParts].forEach((x) => x.addEventListener('change', markFun));
+  eventsIn.addEventListener('input', markFun);
+  function showEventsToday() {
+    const names = eventsOn(todayStr(), eventsIn.value);
+    eventsToday.textContent = names.length ? `오늘 ${dateLabel(todayStr())} 일정: ${names.join(', ')}` : '오늘 날짜에 맞는 일정이 없습니다.';
+  }
+  const funSave = h('button.btn.primary', {
+    disabled: true,
+    onclick: async () => {
+      try {
+        await store.saveSettings({
+          fun: { on: funOn.checked, cookie: funCookie.checked, game: funGame.checked, record: funRecord.checked },
+          schoolEvents: eventsIn.value.trim(),
+        });
+        funDirty = false;
+        funSave.disabled = true;
+        toast('재미 요소 설정을 저장했습니다. 체크 화면에 바로 반영됩니다.', 'ok');
+      } catch (e) { toast(friendlyError(e), 'error'); }
+    },
+  }, '재미 요소 저장');
+
   const dayIn = h('input', { type: 'date', 'aria-label': '급식 없는 날' });
   const fromIn = h('input', { type: 'date', 'aria-label': '시작일' });
   const toIn = h('input', { type: 'date', 'aria-label': '끝나는 날' });
@@ -776,6 +813,23 @@ function sectionSettings(el, { store, state, user }) {
         h('span.field-hint', '급식비 정산에 자필 서명이 필요할 때만 켜세요. 행정실에서 전자 서명을 인정하는지 먼저 확인하세요. 서명은 서명부 인쇄에 들어갑니다.')),
       h('div', saveBtn)),
 
+    h('section.panel.form-grid',
+      h('h3', '체크 화면 재미 요소'),
+      h('p.muted.small', '이름을 누르면 기록은 그대로 되고, 칠판 자리에 몇 초 동안 쪽지나 놀이가 떴다가 사라집니다. 다음 사람이 이름을 누르면 바로 바뀌어 줄이 밀리지 않습니다. 날마다 나오는 종류가 바뀌고, 꽝은 없습니다. 문구와 놀이는 태블릿 안에 들어 있어 인터넷이 끊겨도 나옵니다. 놀이 점수와 반찬 도감은 그 태블릿에만 남습니다.'),
+      h('p.muted.small', '오늘 체크 화면: ', funToday),
+      h('label.check', funOn, h('span', '재미 요소 보이기'),
+        h('span.field-hint', '끄면 체크 화면이 예전처럼 도장만 찍힙니다.')),
+      h('label.check', funCookie, h('span', '포춘쿠키 쪽지'),
+        h('span.field-hint', '요일, 달, 기념일, 아래 학사일정에 맞춘 응원과 운세 한 줄. 같은 사람에게는 같은 문구가 한동안 다시 나오지 않습니다.')),
+      h('label.check', funGame, h('span', '놀이'),
+        h('span.field-hint', '행운 도장 뽑기(칠판에 적힌 오늘의 도장이 나오면 점수), 반찬 도감 모으기, 밥알이와 가위바위보.')),
+      h('label.check', funRecord, h('span', '기록과 달성 축하'),
+        h('span.field-hint', '이번 달 몇 번째 급식인지, 연속 급식, 오늘 첫 손님, 100번째·777번째·1004번째 급식 같은 달성 축하. 인터넷이 될 때 하루 한 번 서버 기록으로 횟수를 맞춥니다.')),
+      h('label.field', h('span.field-label', '학사일정 (한 줄에 하나)'), eventsIn,
+        h('span.field-hint', '날짜와 일정 이름을 적으면 그날 쪽지가 일정에 맞춰 나옵니다. 기간은 물결표(~)로 적습니다. 해를 빼면 해마다 그 날짜에 나옵니다. 시험, 방학식, 개학, 졸업, 축제, 체험학습, 연수 같은 말이 들어가면 그에 맞는 문구를 씁니다. 방학처럼 급식이 없는 날은 아래 "급식 없는 날"에 넣으면 그 전날과 다시 시작하는 날에 알맞은 쪽지가 나옵니다.')),
+      eventsToday,
+      h('div', funSave)),
+
     h('section.panel',
       h('h3', '급식 없는 날'),
       h('p.muted.small', '주말은 집계에서 자동으로 빠집니다. 방학, 재량휴업일, 시험 기간처럼 평일인데 급식이 없는 날을 넣으세요.'),
@@ -870,6 +924,18 @@ function sectionSettings(el, { store, state, user }) {
       titleIn.value = s.title || '';
       signIn.checked = !!s.signRequired;
     }
+    if (!funDirty) {
+      const f = funConfig(s);
+      const saved = s.fun || {};
+      funOn.checked = f.on;
+      funCookie.checked = saved.cookie !== false;
+      funGame.checked = saved.game !== false;
+      funRecord.checked = saved.record !== false;
+      eventsIn.value = s.schoolEvents || '';
+      syncFunParts();
+      showEventsToday();
+    }
+    put(funToday, dayTag(todayStr(), s) || '재미 요소 꺼짐');
     if (!typesDirty) resetDraft(); else drawTypes();
     const days = (s.noMealDays || []).slice().sort();
     const from = todayStr().slice(0, 7);

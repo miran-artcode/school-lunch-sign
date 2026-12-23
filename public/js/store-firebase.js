@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
   doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where,
-  onSnapshot, writeBatch, serverTimestamp,
+  onSnapshot, writeBatch, serverTimestamp, getCountFromServer,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { toEmail } from './util.js';
 
@@ -174,6 +174,15 @@ export function createFirebaseStore(config) {
       const q = query(collection(db, 'meals'), where('date', '>=', from), where('date', '<=', to));
       const s = await getDocs(q);
       return s.docs.map(mealFrom);
+    },
+    /**
+     * 식사 기록 개수(서버에서 세기만 하고 문서는 읽지 않는다). staffId를 주면 그 사람 것만.
+     * 서버에 이미 올라간 기록만 센다. 인터넷이 끊겨 있으면 오류.
+     */
+    async countMeals(staffId) {
+      const base = collection(db, 'meals');
+      const s = await getCountFromServer(staffId ? query(base, where('staffId', '==', staffId)) : base);
+      return s.data().count;
     },
     async getSignsInRange(from, to) {
       const q = query(collection(db, 'signs'), where('date', '>=', from), where('date', '<=', to));
