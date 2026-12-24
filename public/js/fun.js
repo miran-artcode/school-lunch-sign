@@ -6,12 +6,18 @@
 import { h, shiftDate, isWeekend, parseDate, honorOf, isWalkInId } from './util.js';
 import * as W from './fun-words.js';
 import { GIFTS, riceSvg } from './rice.js';
+import { FRIENDS, friendSvg, ICONS, BOWL, POT } from './friends.js';
 
 const SHOW_MS = 6500; // 보통 쪽지가 떠 있는 시간
 const BIG_MS = 9000; // 달성 축하
 const GAME_MS = 10000; // 가위바위보를 고르기를 기다리는 시간
 const AFTER_PLAY_MS = 5000; // 가위바위보 결과를 보여 주는 시간
 const RESULT_MS = 8000; // 밸런스 게임, 5초 도전 결과를 보여 주는 시간
+const FRIEND_EVERY = 5; // 급식 몇 번마다 새 반찬 친구를 만나는지
+const PAL_LEVELS = [1, 2, 4, 5, 7]; // 밥알이가 선물을 이만큼 받을 때마다 친구가 한 명씩 놀러 온다
+const CUP_SWAPS = 5; // 친구 찾기: 그릇을 섞는 횟수
+const CUP_MS = 340; // 친구 찾기: 한 번 섞는 시간
+const CATCH_MS = 6000; // 친구 잡기: 놀이 시간
 const VOTES_MIN = 5; // 밸런스 게임은 이만큼 고른 뒤부터 비율을 보인다(누가 골랐는지 짐작하지 못하게)
 const FIVE_MAX = 9900; // 5초 도전: 이때까지 멈추지 않으면 끝낸다
 const FIVE_HIDE = 2000; // 5초 도전: 이때부터 숫자를 가린다
@@ -57,18 +63,24 @@ const KINDS = {
   balance: { group: 'game', label: '⚖️ 오늘의 밸런스 게임' },
   five: { group: 'game', label: '⏱️ 5초 도전' },
   grow: { group: 'game', label: '🍚 밥알이 키우기' },
+  cups: { group: 'game', label: '🥣 친구 찾기' },
+  catch: { group: 'game', label: '👆 친구 잡기' },
   side: { group: 'game', label: '🍱 반찬 도감 뽑기' },
   rps: { group: 'game', label: '✊ 밥알이와 가위바위보' },
   record: { group: 'record', label: '📒 이달의 기록' },
 };
 // 반찬 도감과 가위바위보는 따로 날을 두지 않고 '무엇이 나올지 모르는 날'과 깜짝 카드로 나온다
-const THEMES = ['cookie', 'balance', 'five', 'record', 'grow', 'mix'];
+const THEMES = ['cookie', 'balance', 'five', 'record', 'cups', 'grow', 'catch', 'mix'];
+// 하루에 한 번만 하는 놀이. 기록을 취소하고 다시 눌러도 또 나오지 않는다(취소를 부추기지 않게).
+const ONCE = new Set(['side', 'rps', 'cups', 'catch']);
 const TAGS = {
   balance: '⚖️ 오늘은 밸런스 게임 날',
   five: '⏱️ 오늘은 5초 도전 날',
   grow: '🍚 오늘은 밥알이 키우는 날',
   cookie: '🥠 오늘은 포춘쿠키 날',
   record: '📒 오늘은 이달의 기록 날',
+  cups: '🥣 오늘은 친구 찾기 날',
+  catch: '👆 오늘은 친구 잡기 날',
   side: '🍱 오늘은 반찬 도감 뽑기 날',
   rps: '✊ 오늘은 밥알이와 가위바위보 날',
   mix: '🎲 오늘은 무엇이 나올지 몰라요',
@@ -82,7 +94,7 @@ function weekdayNo(date) {
   return w * 5 + Math.min(days - w * 7, 4);
 }
 /**
- * 평일 여섯 날을 한 묶음으로, 묶음마다 종류 순서를 섞는다.
+ * 평일을 종류 수(THEMES)만큼씩 한 묶음으로, 묶음마다 종류 순서를 섞는다.
  * 그래서 한 종류가 이틀 연달아 나오지 않고, 몇 주 지나도 고르게 돌아간다.
  */
 function cycleOrder(c) {
@@ -110,6 +122,32 @@ function svgSpan(cls, html) {
   const el = h('span' + cls);
   el.innerHTML = html; // 고정된 그림이라 사용자 입력이 섞이지 않는다
   return el;
+}
+
+const iconSpan = (name) => svgSpan('.fun-pic', ICONS[name]);
+const palSpan = (i, shade) => svgSpan('.fun-pal', friendSvg(i, shade));
+
+/**
+ * 반찬 친구 모으기. 급식 FRIEND_EVERY번마다 한 명씩 만나고, 만나는 차례는 사람마다 다르다.
+ * 통산 횟수만으로 정해지므로 태블릿을 바꾸거나 기록을 취소했다 다시 해도 결과가 같다.
+ */
+export function friendsOf(id, n) {
+  const order = shuffled(FRIENDS.length, rng(hash('friend:' + id)));
+  const got = Math.min(order.length, 1 + Math.floor(n / FRIEND_EVERY));
+  return {
+    list: order.slice(0, got),
+    newest: order[got - 1],
+    next: got < order.length ? order[got] : null,
+    filled: n % FRIEND_EVERY,
+    left: FRIEND_EVERY - (n % FRIEND_EVERY),
+    fresh: n > 0 && n % FRIEND_EVERY === 0 && n / FRIEND_EVERY < order.length,
+  };
+}
+/** 오늘 밥알이 곁에 놀러 온 친구들. 날마다 다른 친구가 온다 */
+export function palsOf(date, g) {
+  if (!g) return [];
+  const n = PAL_LEVELS.filter((l) => g.level >= l).length;
+  return shuffled(FRIENDS.length, rng(hash('pals:' + date))).slice(0, n);
 }
 
 /** 칠판 제목 아래 '오늘은 ○○ 날' 표시. 재미 요소를 다 껐으면 null */
@@ -206,7 +244,7 @@ export function createFun(store, changed = () => {}) {
   const KEY = `lunch-fun-${store.mode}-v1`;
   let t;
   try { t = JSON.parse(localStorage.getItem(KEY)); } catch { t = null; }
-  if (!t || t.v !== 1) t = blank();
+  t = t && t.v === 1 ? { ...blank(), ...t } : blank(); // 빠진 칸이 있어도 채워서 쓴다
   let syncing = false;
   // 체험 모드에서만: 주소에 ?demo&play=balance처럼 적으면 날짜와 상관없이 그 종류만 나온다(확인용)
   const asked = store.mode === 'demo' ? new URLSearchParams(location.search).get('play') : null;
@@ -317,6 +355,11 @@ export function createFun(store, changed = () => {}) {
     if (!t.five || t.five.date !== date || !t.five.r) t.five = { date, r: [] };
     return t.five.r;
   }
+  /** 오늘의 친구 잡기 기록. 이름 없이 잡은 수만, 많은 차례로 둔다. */
+  function catchesOf(date) {
+    if (!t.catch || t.catch.date !== date || !t.catch.r) t.catch = { date, r: [] };
+    return t.catch.r;
+  }
   const gapOf = (cs) => Math.abs(cs - 500);
   const MEDALS = ['🥇', '🥈', '🥉'];
   const sec = (cs) => (cs / 100).toFixed(2);
@@ -338,6 +381,10 @@ export function createFun(store, changed = () => {}) {
       const top = fivesOf(date).slice(0, 3);
       if (top.length) return `⏱️ 5초 도전 ${top.map((cs, i) => `${MEDALS[i]} ${sec(cs)}`).join('  ')}`;
     }
+    if (theme === 'catch') {
+      const top = catchesOf(date).slice(0, 3);
+      if (top.length) return `👆 친구 잡기 ${top.map((c, i) => `${MEDALS[i]} ${c}명`).join('  ')}`;
+    }
     return TAGS[theme] || dayTag(date, settings);
   }
 
@@ -357,7 +404,7 @@ export function createFun(store, changed = () => {}) {
   /** 이번 달 놀이 점수(가위바위보) */
   function monthPlay(id) {
     const p = play(id);
-    if (p.ym !== t.month) { p.ym = t.month; p.rw = 0; }
+    if (p.ym !== t.month) { p.ym = t.month; p.rw = 0; p.cw = 0; }
     return p;
   }
 
@@ -378,17 +425,17 @@ export function createFun(store, changed = () => {}) {
   function milestone(st) {
     if (st.known) {
       const line = W.MILESTONE_TOTAL[st.n] || (st.n >= 100 && st.n % 100 === 0 ? fill(W.MILESTONE_TOTAL_DEFAULT, { n: st.n }) : null);
-      if (line) return { art: st.n === 777 ? '🎰' : st.n === 1004 ? '😇' : '🎉', main: st.n === 1 ? '첫 급식 기록!' : `${st.n}번째 급식 달성!`, sub: line };
-      if (W.MILESTONE_STREAK[st.streak]) return { art: '🔥', main: `${st.streak}일 연속 급식!`, sub: W.MILESTONE_STREAK[st.streak] };
+      if (line) return { artNode: iconSpan(st.n >= 100 ? 'trophy' : 'medal'), main: st.n === 1 ? '첫 급식 기록!' : `${st.n}번째 급식 달성!`, sub: line };
+      if (W.MILESTONE_STREAK[st.streak]) return { artNode: iconSpan('medal'), main: `${st.streak}일 연속 급식!`, sub: W.MILESTONE_STREAK[st.streak] };
     }
-    if (st.order === 1) return { art: '🥇', main: '오늘 첫 손님!', sub: pick(W.FIRST_GUEST) };
-    if (W.ORDER_LUCKY.includes(st.order)) return { art: '🎊', main: `오늘 ${st.order}번째 손님!`, sub: '딱 맞춰 오셨어요. 오늘의 행운 번호입니다.' };
+    if (st.order === 1) return { artNode: iconSpan('medal'), main: '오늘 첫 손님!', sub: pick(W.FIRST_GUEST) };
+    if (W.ORDER_LUCKY.includes(st.order)) return { artNode: iconSpan('trophy'), main: `오늘 ${st.order}번째 손님!`, sub: '딱 맞춰 오셨어요. 오늘의 행운 번호입니다.' };
     if (t.synced) {
       if (st.school >= 1000 && (st.school % 1000 === 0 || [1004, 1234, 2026, 7777].includes(st.school)) || st.school === 777) {
-        return { art: '🏆', main: `우리 학교 ${st.school}번째 급식!`, sub: '이 앱에 쌓인 식판 가운데 기념할 번호입니다. 축하합니다!' };
+        return { artNode: iconSpan('trophy'), main: `우리 학교 ${st.school}번째 급식!`, sub: '이 앱에 쌓인 식판 가운데 기념할 번호입니다. 축하합니다!' };
       }
       if (st.monSchool >= 500 && st.monSchool % 500 === 0) {
-        return { art: '🏅', main: `이번 달 우리 학교 ${st.monSchool}번째 식판!`, sub: '이번 달 급식실의 기념 손님입니다.' };
+        return { artNode: iconSpan('trophy'), main: `이번 달 우리 학교 ${st.monSchool}번째 식판!`, sub: '이번 달 급식실의 기념 손님입니다.' };
       }
     }
     return null;
@@ -402,11 +449,11 @@ export function createFun(store, changed = () => {}) {
 
   const makers = {
     cookie(s, { id, guest, date, settings }) {
-      if (guest) return { art: '🥠', main: pick(W.GUEST), sub: luckyLine() };
+      if (guest) return { artNode: iconSpan('cookie'), main: pick(W.GUEST), sub: luckyLine() };
       for (const c of contexts(date, settings)) {
-        if (Math.random() < CTX_CHANCE[c.type]) return { art: '🥠', main: nextOf(id, c.key, c.lines), sub: luckyLine() };
+        if (Math.random() < CTX_CHANCE[c.type]) return { artNode: iconSpan('cookie'), main: nextOf(id, c.key, c.lines), sub: luckyLine() };
       }
-      return { art: '🥠', main: nextOf(id, 'g', W.FORTUNES), sub: luckyLine() };
+      return { artNode: iconSpan('cookie'), main: nextOf(id, 'g', W.FORTUNES), sub: luckyLine() };
     },
 
     // 밸런스 게임: 둘 중 하나를 누르면 오늘 고른 사람들의 비율이 나온다. 하루 한 표.
@@ -436,7 +483,7 @@ export function createFun(store, changed = () => {}) {
       };
       if (p.vote && p.vote.date === date) {
         queueMicrotask(() => show(p.vote.c, true)); // 카드 틀에 붙은 뒤에 바꿔 그린다
-        return { art: '⚖️', mainEl, subEl, actions: act, ms: RESULT_MS };
+        return { artNode: iconSpan('balance'), mainEl, subEl, actions: act, ms: RESULT_MS };
       }
       const btn = (i) => h('button.fun-pick', {
         type: 'button',
@@ -451,7 +498,7 @@ export function createFun(store, changed = () => {}) {
         },
       }, q.opts[i]);
       act.append(btn(0), h('span.fun-vs-mark', 'VS'), btn(1));
-      return { art: '⚖️', mainEl, subEl, actions: act, ms: GAME_MS };
+      return { artNode: iconSpan('balance'), mainEl, subEl, actions: act, ms: GAME_MS };
     },
 
     // 5초 도전: 2초부터 숫자를 가리고, 5.00초에 가깝게 멈춘 차례로 등수를 매긴다. 하루 한 번.
@@ -491,7 +538,7 @@ export function createFun(store, changed = () => {}) {
       };
       if (p.five && p.five.date === date) {
         queueMicrotask(() => result(p.five.cs, true));
-        return { art: '⏱️', mainEl, subEl, actions: act, ms: RESULT_MS };
+        return { artNode: iconSpan('five'), mainEl, subEl, actions: act, ms: RESULT_MS };
       }
       queueMicrotask(() => showTop());
       let t0 = 0;
@@ -546,7 +593,7 @@ export function createFun(store, changed = () => {}) {
       btn.addEventListener('pointerdown', (e) => { e.preventDefault(); press(); });
       btn.addEventListener('click', (e) => { e.stopPropagation(); if (e.detail === 0) press(); });
       act.addEventListener('click', (e) => e.stopPropagation());
-      return { art: '⏱️', mainEl, subEl, actions: act, ms: GAME_MS };
+      return { artNode: iconSpan('five'), mainEl, subEl, actions: act, ms: GAME_MS };
     },
 
     // 밥알이 키우기: 오늘 급식 기록이 숟갈이 되어 모두 함께 키운다
@@ -616,11 +663,142 @@ export function createFun(store, changed = () => {}) {
         },
       }, h('span.fun-hand-e', hand.e), hand.n));
       act.append(...hands);
-      return { art: '🍚', mainEl, subEl, actions: act, ms: GAME_MS };
+      return { artNode: svgSpan('.fun-rice', riceSvg(0)), mainEl, subEl, actions: act, ms: GAME_MS };
     },
 
-    record(s, { st, guest }) {
-      if (guest) return { art: '📒', main: `오늘 ${st.order}번째로 오셨어요.`, sub: pick(W.GUEST) };
+    // 친구 찾기: 밥그릇 셋 가운데 하나에 친구가 숨고, 그릇이 자리를 바꾼 뒤 하나를 고른다
+    cups(s, { id, hold }) {
+      const who = rand(FRIENDS.length);
+      const f = FRIENDS[who];
+      const mainEl = h('p.fun-main', `${f.n}가 숨었어요!`);
+      const subEl = h('p.fun-sub', '어느 그릇으로 들어가는지 잘 보세요.');
+      const at = rand(3); // 친구가 든 그릇 번호
+      const pos = [0, 1, 2]; // 그릇 번호 → 지금 자리
+      let ready = false;
+      const cups = pos.map((p, i) => h('button.fun-cup', {
+        type: 'button', 'aria-label': `그릇 ${i + 1}`, style: { left: `${p * 33.33}%` },
+        onclick: () => choose(i),
+      }, i === at ? palSpan(who) : null, svgSpan('.fun-lid', BOWL)));
+      const act = h('div.fun-act.fun-cups-row', { onclick: (e) => e.stopPropagation() }, cups);
+      // 다음 사람이 이름을 눌러 카드가 바뀌면 그만둔다
+      const later = (ms, fn) => setTimeout(() => { if (act.isConnected) fn(); }, ms);
+      const swap = (left) => {
+        if (!left) {
+          ready = true;
+          act.classList.add('ready');
+          mainEl.textContent = `${f.n}는 어디 있을까요?`;
+          subEl.textContent = '그릇 하나를 누르세요.';
+          return;
+        }
+        const a = rand(3);
+        const b = (a + 1 + rand(2)) % 3;
+        [pos[a], pos[b]] = [pos[b], pos[a]];
+        [a, b].forEach((i) => { cups[i].style.left = `${pos[i] * 33.33}%`; });
+        later(CUP_MS, () => swap(left - 1));
+      };
+      function choose(i) {
+        if (!ready) return;
+        ready = false;
+        act.classList.remove('ready');
+        cups[i].classList.add('open');
+        hold(AFTER_PLAY_MS);
+        if (i === at) {
+          let score = '';
+          if (id) {
+            const p = monthPlay(id);
+            p.cw = (p.cw || 0) + 1;
+            save();
+            score = ` 이번 달 ${p.cw}번째 성공입니다.`;
+          }
+          cups[i].classList.add('found');
+          mainEl.textContent = pick(W.CUPS.win);
+          subEl.textContent = `${f.n}: "${f.say}"${score}`;
+        } else {
+          mainEl.textContent = pick(W.CUPS.lose);
+          subEl.textContent = `${f.n}는 여기 있었어요.`;
+          later(450, () => cups[at].classList.add('open'));
+        }
+      }
+      queueMicrotask(() => {
+        cups[at].classList.add('open');
+        later(1100, () => { cups[at].classList.remove('open'); later(380, () => swap(CUP_SWAPS)); });
+      });
+      return { artNode: palSpan(who), mainEl, subEl, actions: act, ms: GAME_MS + 1500 + CUP_SWAPS * CUP_MS };
+    },
+
+    // 친구 잡기: 6초 동안 그릇에서 고개를 내미는 친구를 누른다
+    catch(s, { date, hold }) {
+      const mainEl = h('p.fun-main', '고개 내민 친구를 누르세요!');
+      const top = catchesOf(date)[0];
+      const subEl = h('p.fun-sub', `6초 동안 몇 명이나 잡을까요?${top ? ` 오늘 최고 기록은 ${top}명입니다.` : ''}`);
+      const btn = h('button.fun-go', { type: 'button' }, '시작');
+      const act = h('div.fun-act', { onclick: (e) => e.stopPropagation() }, btn);
+      let score = 0;
+      let endAt = 0;
+      const spots = Array.from({ length: 5 }, () => {
+        const pal = h('span.fun-pop');
+        const spot = { pal, up: false, seq: 0 };
+        spot.el = h('button.fun-spot', { type: 'button', tabindex: -1, 'aria-label': '그릇' }, pal, svgSpan('.fun-pot', POT));
+        spot.el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (!spot.up || performance.now() > endAt) return;
+          spot.up = false;
+          spot.el.classList.remove('up');
+          spot.el.classList.add('hit');
+          score += 1;
+          mainEl.textContent = `${score}명 잡았어요!`;
+        });
+        return spot;
+      });
+      const later = (ms, fn) => setTimeout(() => { if (act.isConnected) fn(); }, ms);
+      const pop = () => {
+        if (performance.now() > endAt - 350) return;
+        const free = spots.filter((x) => !x.up);
+        if (free.length) {
+          const spot = pick(free);
+          const my = ++spot.seq;
+          spot.pal.innerHTML = friendSvg(rand(FRIENDS.length)); // 고정된 그림
+          spot.up = true;
+          spot.el.classList.remove('hit');
+          spot.el.classList.add('up');
+          later(950, () => { if (spot.seq === my) { spot.up = false; spot.el.classList.remove('up'); } });
+        }
+        later(330 + rand(160), pop);
+      };
+      const finish = () => {
+        const d = catchesOf(date);
+        d.push(score);
+        d.sort((a, b) => b - a);
+        save();
+        const rank = d.filter((x) => x > score).length + 1;
+        mainEl.textContent = `${score}명 잡았어요! ${pick(score >= 10 ? W.CATCH.great : score >= 5 ? W.CATCH.good : W.CATCH.few)}`;
+        subEl.textContent = d.length > 1 ? `오늘 ${rank}등입니다. 최고 기록은 ${d[0]}명, ${d.length}명이 도전했어요.` : '오늘 첫 도전입니다. 이 기록을 누가 넘을까요?';
+        spots.forEach((x) => { x.seq += 1; x.up = false; x.el.classList.remove('up'); });
+        const card = act.closest('.fun-card');
+        if (card && score > 0 && rank === 1) card.classList.add('fun-big');
+        hold(RESULT_MS);
+        changed();
+      };
+      btn.addEventListener('click', () => {
+        act.classList.add('fun-spots');
+        act.replaceChildren(...spots.map((x) => x.el));
+        endAt = performance.now() + CATCH_MS;
+        mainEl.textContent = '지금이에요!';
+        subEl.textContent = '고개 내민 친구를 콕콕!';
+        hold(CATCH_MS + 3000);
+        pop();
+        later(CATCH_MS, finish);
+      });
+      return { artNode: palSpan(rand(FRIENDS.length)), mainEl, subEl, actions: act, ms: GAME_MS };
+    },
+
+    /** 오늘 놀이를 이미 한 사람이 취소하고 다시 기록했을 때 */
+    again() {
+      return { artNode: palSpan(rand(FRIENDS.length)), main: '다시 기록했어요. 맛있게 드세요!', sub: '오늘 놀이는 이미 나왔어요. 다음 급식 때 또 만나요.' };
+    },
+
+    record(s, { st, guest, fr }) {
+      if (guest) return { artNode: iconSpan('record'), main: `오늘 ${st.order}번째로 오셨어요.`, sub: pick(W.GUEST) };
       const facts = [`오늘 ${st.order}번째로 오셨어요.`];
       if (st.known) {
         facts.push(`이번 달 ${st.mon}번째 급식이에요.`);
@@ -630,7 +808,15 @@ export function createFun(store, changed = () => {}) {
         else if (st.days >= 3) facts.push(`이번 달 급식일 ${st.days}일 가운데 ${st.mon}일 드셨어요.`);
         facts.push(`이번 달 우리 학교 ${st.monSchool}번째 식판이에요.`);
       }
-      return { art: '📒', main: pick(facts), sub: pick(W.RECORD_TAILS) };
+      if (!fr) return { artNode: iconSpan('record'), main: pick(facts), sub: pick(W.RECORD_TAILS) };
+      // 친구 모으기 도장판: 다섯 칸을 채우면 새 친구
+      const f = FRIENDS[fr.newest];
+      const board = fr.next == null
+        ? h('div.fun-act.fun-board', h('span.fun-board-cap', `반찬 친구 ${FRIENDS.length}명을 모두 만났어요!`))
+        : h('div.fun-act.fun-board',
+          h('div.fun-slots', Array.from({ length: FRIEND_EVERY }, (_, i) => h('span', { class: i < fr.filled ? 'on' : '' }, i < fr.filled ? '밥' : '')), palSpan(fr.next, true)),
+          h('span.fun-board-cap', `${fr.left}번 더 드시면 새 친구 (${fr.list.length}/${FRIENDS.length})`));
+      return { artNode: palSpan(fr.newest), main: pick(facts), sub: `${f.n}: "${f.say}"`, actions: board };
     },
   };
 
@@ -641,7 +827,7 @@ export function createFun(store, changed = () => {}) {
   function card(s, { date, settings, order, staffCount, hold }) {
     const plan = dayPlan(date, settings);
     if (!plan) return null;
-    setDay(date);
+    setDay(date); // 아래 횟수는 '오늘 전까지'를 바탕으로 한다
     const guest = !!s.walkIn || isWalkInId(s.id);
     const id = guest ? null : s.id;
     const st = stats(s.id, order, guest);
@@ -650,6 +836,12 @@ export function createFun(store, changed = () => {}) {
 
     let kind;
     let spec = plan.cfg.record && !only ? milestone(st) : null;
+    const fr = plan.cfg.record && st.known ? friendsOf(id, st.n) : null;
+    if (fr && fr.fresh && !only) {
+      const f = FRIENDS[fr.newest];
+      if (spec) spec.sub += ` 새 친구 ${f.n}도 만났어요!`;
+      else spec = { artNode: palSpan(fr.newest), main: `새 친구 ${f.n}를 만났어요!`, sub: `${f.w} ${f.n}: "${f.say}" 지금까지 만난 친구 ${fr.list.length}/${FRIENDS.length}`, label: '새 반찬 친구' };
+    }
     // 이 한 숟갈로 밥알이가 선물을 받게 되면 어떤 카드에서든 윗줄에 알린다
     const grown = growth({ settings, today: order, staffCount });
     const before = growth({ settings, today: order - 1, staffCount });
@@ -657,13 +849,17 @@ export function createFun(store, changed = () => {}) {
     if (spec) {
       kind = 'milestone';
       spec.big = true;
-      spec.label = '축하합니다';
+      spec.label = spec.label || '축하합니다';
     } else {
       kind = plan.theme === 'mix' ? pick(plan.kinds) : plan.theme;
       if (plan.kinds.length > 1 && Math.random() < SURPRISE) kind = pick(plan.kinds.filter((k) => k !== kind));
       if (only) kind = only;
-      spec = makers[kind](s, { id, guest, date, settings, plan, st, grown, gift, hold });
-      spec.label = KINDS[kind].label.replace(/^\S+ /, ''); // 앞의 그림은 카드에 크게 있으므로 뺀다
+      const p = id && ONCE.has(kind) ? play(id) : null;
+      const label = KINDS[kind].label;
+      if (p && p.got === date) kind = 'again';
+      else if (p) { p.got = date; save(); }
+      spec = makers[kind](s, { id, guest, date, settings, plan, st, fr, grown, gift, hold });
+      spec.label = label.replace(/^\S+ /, ''); // 앞의 그림은 카드에 크게 있으므로 뺀다
     }
 
     const artEl = spec.artNode || h('span.fun-emoji', spec.art);

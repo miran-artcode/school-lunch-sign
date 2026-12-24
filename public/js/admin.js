@@ -22,7 +22,7 @@ const SECTIONS = [
 
 export function renderAdmin(root, ctx) {
   const { store, user, go } = ctx;
-  const state = { staff: [], settings: {}, staffReady: false };
+  const state = { staff: [], settings: {}, staffReady: false, settingsReady: false };
   let key = sessionStorage.getItem('admin-tab') || 'today';
   if (!SECTIONS.some((s) => s.key === key)) key = 'today';
   let current = null;
@@ -63,6 +63,7 @@ export function renderAdmin(root, ctx) {
   });
   const unsubSettings = store.watchSettings((s) => {
     state.settings = s || {};
+    state.settingsReady = true;
     titleEl.textContent = state.settings.title || '';
     current && current.update && current.update('settings');
   });
@@ -231,9 +232,10 @@ function sectionToday(el, { store, state }) {
         h('span', p.name, p.memo ? h('span.memo', p.memo) : null, h('span.type-dot', { dataset: { type: p.type } }, TYPES[p.type] || p.type)),
         h('button.btn.small', {
           onclick: async (e) => {
-            e.currentTarget.disabled = true;
+            const btn = e.currentTarget;
+            btn.disabled = true;
             const { done } = store.checkIn({ date, staff: p, by: 'admin' });
-            try { await done; toast(`${p.name} 추가했습니다.`, 'ok'); } catch (ex) { toast(friendlyError(ex), 'error'); }
+            try { await done; toast(`${p.name} 추가했습니다.`, 'ok'); } catch (ex) { toast(friendlyError(ex), 'error'); btn.disabled = false; }
           },
         }, '추가')))));
   }
@@ -624,6 +626,7 @@ function sectionSettings(el, { store, state, user }) {
   const saveBtn = h('button.btn.primary', {
     disabled: true,
     onclick: async () => {
+      if (!state.settingsReady) { toast('설정을 아직 불러오는 중입니다. 잠시 뒤에 다시 누르세요.', 'error'); return; }
       try {
         await store.saveSettings({
           title: titleIn.value.trim() || '교직원 급식',
@@ -660,6 +663,7 @@ function sectionSettings(el, { store, state, user }) {
   const funSave = h('button.btn.primary', {
     disabled: true,
     onclick: async () => {
+      if (!state.settingsReady) { toast('설정을 아직 불러오는 중입니다. 잠시 뒤에 다시 누르세요.', 'error'); return; }
       try {
         await store.saveSettings({
           fun: { on: funOn.checked, cookie: funCookie.checked, game: funGame.checked, record: funRecord.checked },
@@ -765,6 +769,7 @@ function sectionSettings(el, { store, state, user }) {
   }
 
   async function saveTypes() {
+    if (!state.settingsReady) { toast('설정을 아직 불러오는 중입니다. 잠시 뒤에 다시 누르세요.', 'error'); return; }
     const live = draft.filter((t) => !t.removed);
     if (live.some((t) => !t.label)) { toast('탭 이름이 빈 구분이 있습니다.', 'error'); return; }
     const labels = live.map((t) => t.label);
@@ -822,9 +827,9 @@ function sectionSettings(el, { store, state, user }) {
       h('label.check', funCookie, h('span', '포춘쿠키 쪽지'),
         h('span.field-hint', '요일, 달, 기념일, 아래 학사일정에 맞춘 응원과 운세 한 줄. 같은 사람에게는 같은 문구가 한동안 다시 나오지 않습니다.')),
       h('label.check', funGame, h('span', '놀이'),
-        h('span.field-hint', '밸런스 게임(둘 중 하나를 고르면 오늘의 비율이 나옴), 5초 도전, 밥알이 키우기(이름을 누를 때마다 한 숟갈 먹고 자라며 선물 8개를 받음, 날마다 새로 시작), 반찬 도감, 가위바위보. 끄면 화면 아래 밥알이도 자라지 않습니다.')),
+        h('span.field-hint', '밸런스 게임(둘 중 하나를 고르면 오늘의 비율이 나옴), 5초 도전, 친구 찾기(섞은 밥그릇 셋 가운데 친구가 든 그릇 고르기), 친구 잡기(6초 동안 고개 내민 친구 누르기), 밥알이 키우기(이름을 누를 때마다 한 숟갈 먹고 자라며 선물 8개를 받고 반찬 친구들이 놀러 옴, 날마다 새로 시작), 반찬 도감, 가위바위보. 끄면 화면 아래 밥알이도 자라지 않습니다.')),
       h('label.check', funRecord, h('span', '기록과 달성 축하'),
-        h('span.field-hint', '이번 달 몇 번째 급식인지, 연속 급식, 오늘 첫 손님, 100번째·777번째·1004번째 급식 같은 달성 축하. 인터넷이 될 때 하루 한 번 서버 기록으로 횟수를 맞춥니다.')),
+        h('span.field-hint', '급식 5번마다 새 반찬 친구를 만나는 친구 모으기(모두 12명, 만나는 차례는 사람마다 다름), 이번 달 몇 번째 급식인지, 연속 급식, 오늘 첫 손님, 100번째·777번째·1004번째 급식 같은 달성 축하. 인터넷이 될 때 하루 한 번 서버 기록으로 횟수를 맞춥니다.')),
       h('label.field', h('span.field-label', '학사일정 (한 줄에 하나)'), eventsIn,
         h('span.field-hint', '날짜와 일정 이름을 적으면 그날 쪽지가 일정에 맞춰 나옵니다. 기간은 물결표(~)로 적습니다. 해를 빼면 해마다 그 날짜에 나옵니다. 시험, 방학식, 개학, 졸업, 축제, 체험학습, 연수 같은 말이 들어가면 그에 맞는 문구를 씁니다. 방학처럼 급식이 없는 날은 아래 "급식 없는 날"에 넣으면 그 전날과 다시 시작하는 날에 알맞은 쪽지가 나옵니다.')),
       eventsToday,
@@ -883,12 +888,15 @@ function sectionSettings(el, { store, state, user }) {
         h('li', '체크 화면에는 메뉴 버튼이 없습니다. 관리 화면과 태블릿 로그아웃은 주소 끝에 ', h('strong', '/admin'), '을 붙여 열고 비밀번호를 한 번 더 넣습니다. 15분 동안 손대지 않으면 다시 잠깁니다.'),
         h('li', '태블릿 브라우저가 비밀번호를 저장할지 물으면 "저장 안 함"을 누르세요. 저장해 두면 다른 사람이 관리 화면을 열 수 있습니다.'))));
 
+  // 저장된 목록을 읽기 전에 저장하면 이미 넣어 둔 날짜가 지워지므로 막는다
   async function addDays(list) {
+    if (!state.settingsReady) { toast('설정을 아직 불러오는 중입니다. 잠시 뒤에 다시 누르세요.', 'error'); return; }
     const cur = new Set(state.settings.noMealDays || []);
     list.forEach((d) => cur.add(d));
     try { await store.saveSettings({ noMealDays: [...cur].sort() }); toast(`${list.length}일을 넣었습니다.`, 'ok'); } catch (e) { toast(friendlyError(e), 'error'); }
   }
   async function removeDay(d) {
+    if (!state.settingsReady) { toast('설정을 아직 불러오는 중입니다. 잠시 뒤에 다시 누르세요.', 'error'); return; }
     const cur = (state.settings.noMealDays || []).filter((x) => x !== d);
     try { await store.saveSettings({ noMealDays: cur }); } catch (e) { toast(friendlyError(e), 'error'); }
   }

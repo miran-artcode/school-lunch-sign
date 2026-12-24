@@ -32,6 +32,17 @@
       <feComposite in="moved" in2="mask" operator="in"/>
     </filter>
   </svg>
+  <!-- 앱 파일을 다 받지 못하면(느린 와이파이, 갱신 도중 끊김) '불러오는 중'에서 멈춘다. 그때 저절로 다시 연다. -->
+  <script>
+    setTimeout(function () {
+      var box = document.querySelector('.boot');
+      if (!box) return;
+      box.textContent = '여는 데 오래 걸립니다. 연결되면 저절로 다시 엽니다.';
+      setInterval(function () {
+        if (document.querySelector('.boot') && navigator.onLine) location.reload();
+      }, 15000);
+    }, 30000);
+  </script>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

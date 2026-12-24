@@ -13,7 +13,7 @@ const PRECACHE = [
   './', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'css/style.css',
   'js/app.js', 'js/util.js', 'js/kiosk.js', 'js/admin.js', 'js/month.js', 'js/print.js', 'js/export.js', 'js/guide.js',
-  'js/fun.js', 'js/fun-words.js', 'js/rice.js',
+  'js/fun.js', 'js/fun-words.js', 'js/rice.js', 'js/friends.js',
   'js/signpad.js', 'js/store-firebase.js', 'js/store-demo.js', 'js/firebase-config.js',
   SDK + 'firebase-app.js', SDK + 'firebase-auth.js', SDK + 'firebase-firestore.js',
   'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css',
@@ -56,7 +56,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function networkFirst(req, key) {
   const c = await caches.open(CACHE);
   const cached = () => c.match(key, { ignoreSearch: true });
-  const net = fetch(req).then((res) => {
+  const net = fetch(req).then(async (res) => {
+    // 서버가 잠깐 고장 났으면(5xx) 오류 화면 대신 보관본을 쓴다
+    if (res.status >= 500) return (await cached()) || res;
     if (res.ok && res.type === 'basic') c.put(key, res.clone()).catch(() => {});
     return res;
   });

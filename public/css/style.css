@@ -214,6 +214,10 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .fun-emoji { font-size: 44px; line-height: 1; }
 .fun-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .fun-kicker, .fun-sub { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--chalk-dim); }
+.fun-pic, .fun-pal { display: block; width: 100%; }
+.fun-ico, .pal-svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* 아직 못 만난 친구: 분필로 칠한 그림자 */
+.pal-svg.shade * { fill: #5E7F71 !important; stroke: #5E7F71 !important; opacity: 1 !important; }
 .fun-sub { font-weight: 500; }
 /* 가운데 줄은 분필로 왼쪽부터 써 내려가듯 나타난다 */
 .fun-main {
@@ -283,6 +287,39 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .rice-bar { width: 100%; height: 14px; padding: 3px; border-radius: 99px; background: rgba(59, 52, 46, .14); }
 .fun-act .rice-bar { background: rgba(255, 255, 255, .16); }
 .rice-bar-fill { display: block; height: 100%; border-radius: 99px; background: #F2B632; transition: width .6s ease-out; }
+/* 친구 찾기: 밥그릇 셋이 자리를 바꾼다. 크기는 모두 놀이 칸 너비를 따른다. */
+.fun-act.fun-cups-row { display: block; width: min(420px, 100%); aspect-ratio: 4.1; margin: 0 auto; }
+.fun-cup {
+  position: absolute; top: 0; width: 33.33%; height: 100%; padding: 0; border: 0; background: none; cursor: default;
+  transition: left .3s cubic-bezier(.45, .05, .4, 1); touch-action: manipulation;
+}
+.fun-cup .fun-pal, .fun-cup .fun-lid { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
+/* 덮여 있을 때는 아예 숨긴다: 발끝이 비쳐 답이 보이지 않게 */
+.fun-cup .fun-pal { width: 48%; bottom: 3%; opacity: 0; transition: opacity 0s .2s; }
+.fun-cup.open .fun-pal { opacity: 1; transition: none; }
+.fun-cup .fun-lid { width: 80%; transition: transform .28s cubic-bezier(.3, 1.4, .5, 1); transform-origin: 90% 100%; }
+.fun-lid svg { display: block; width: 100%; }
+.fun-cup.open .fun-lid { transform: translate(-22%, -12px) rotate(34deg); }
+.fun-cups-row.ready .fun-cup { cursor: pointer; }
+.fun-cups-row.ready .fun-lid { animation: cup-hint 1s ease-in-out infinite; }
+.fun-cup.found .fun-pal { animation: pal-hop .5s ease-in-out 4; }
+@keyframes cup-hint { 0%, 100% { margin-bottom: 0; } 50% { margin-bottom: 5px; } }
+/* 친구 잡기: 그릇 다섯에서 친구가 고개를 내민다 */
+.fun-act.fun-spots { width: min(480px, 100%); margin: 0 auto; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.fun-spot { position: relative; aspect-ratio: .94; padding: 0; border: 0; background: none; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fun-pop { position: absolute; left: 12%; bottom: 22%; width: 76%; transform: translateY(160%); transition: transform .14s ease-out; }
+.fun-spot.up .fun-pop { transform: none; }
+.fun-spot.hit .fun-pop { transform: scale(1.25, .4); opacity: 0; transition: transform .16s, opacity .16s; }
+.fun-pot { position: absolute; left: 0; right: 0; bottom: 0; }
+.fun-pot svg { display: block; width: 100%; }
+/* 친구 모으기 도장판 */
+.fun-act.fun-board { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.fun-slots { display: flex; align-items: center; gap: 7px; }
+.fun-slots > span:not(.fun-pal) { width: 38px; height: 38px; display: grid; place-items: center; border: 2px dashed rgba(244, 242, 234, .4); border-radius: 50%; font-size: 16px; font-weight: 800; color: #FFE07A; }
+.fun-slots > span.on { border: 2.5px solid #FFE07A; transform: rotate(-10deg); }
+.fun-slots .fun-pal { width: 50px; margin-left: 2px; }
+.fun-board-cap { font-size: 16px; font-weight: 600; color: var(--chalk); text-align: center; }
+@keyframes pal-hop { 0%, 100% { translate: 0 0; } 45% { translate: 0 -10px; } }
 .fun-dust { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .fun-dust span { position: absolute; top: -12px; font-size: 15px; opacity: 0; animation: fun-dust 2.6s ease-in 2 both; }
 @keyframes fun-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -393,6 +430,22 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 .no-room .k-mini { display: flex; }
 .k-mini-fig { width: 104px; transform: scale(var(--grow, 1)); transform-origin: 50% 94%; transition: transform .8s cubic-bezier(.3, 1.5, .5, 1); }
 .k-mini .rice-limb, .fun-rice .rice-limb { stroke: #F4F2EA; }
+.k-mini-pals { display: flex; justify-content: center; gap: 4px; }
+.k-mini-pals .pal-svg { width: 34px; }
+/* 철마다 바뀌는 분필 낙서: 가로 태블릿 칠판의 시계 옆 빈 자리에만 그린다 */
+.k-doodle { display: none; color: var(--chalk-dim); opacity: .6; }
+.k-doodle svg { display: block; width: 100%; }
+/* 밥알이 곁에 놀러 온 반찬 친구들 */
+.k-pals { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; gap: 10px; }
+.k-pals.left { flex-direction: row-reverse; justify-content: flex-start; }
+.k-pal { flex: 0 1 min(clamp(64px, calc(var(--fig) * .46), 132px), 7.4vw); min-width: 0; pointer-events: auto; cursor: pointer; transform-origin: 50% 100%; animation: pal-in .6s cubic-bezier(.3, 1.5, .5, 1) both; }
+.k-pal .pal-svg { transform-origin: 50% 94%; animation: pal-idle 2.2s ease-in-out var(--d, 0s) infinite; }
+.rice-fig { pointer-events: auto; cursor: pointer; }
+.k-pal.poke, .rice-fig.poke { animation: pal-jump .55s ease-out; }
+@keyframes pal-in { from { opacity: 0; transform: translateY(40px) scale(.4); } to { opacity: 1; transform: none; } }
+@keyframes pal-idle { 0%, 100% { transform: rotate(-2.5deg); } 50% { transform: rotate(2.5deg) scale(1.02, .98); } }
+@keyframes pal-jump { 0%, 100% { translate: 0 0; } 20% { translate: 0 0; scale: 1.1 .86; } 55% { translate: 0 -26px; scale: .96 1.06; } 85% { translate: 0 0; scale: 1.06 .94; } }
+@media (max-width: 760px) { .k-pals { display: none; } }
 .rice-side { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 12px; padding-bottom: calc(var(--fig) * .1); }
 .k-mascot.growing .rice-bubble { margin-bottom: calc(var(--fig) * .14); }
 .rice-meter { width: min(250px, 46vw); padding-left: 4px; }
@@ -453,6 +506,10 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ink); marg
 /* 방금 누른 칸: 도장이 내려찍히고 칸이 잠깐 붉게 물들었다 가라앉는다 */
 .k-name.fresh { animation: cell-ink 1.4s ease-out both; }
 .k-name.fresh .k-stamp { animation: stamp-in .42s cubic-bezier(.2, 1.3, .45, 1) both; }
+.k-burst { position: absolute; left: 50%; top: 50%; }
+.k-burst i { position: absolute; left: 0; top: 0; }
+.k-burst b { position: absolute; left: -3px; top: -5px; width: 6px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.500px #3B342E; opacity: 0; animation: grain-out .7s ease-out .16s both; }
+@keyframes grain-out { 0% { transform: translateY(-14px) scale(.4); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-50px) scale(1); opacity: 0; } }
 @keyframes cell-ink {
   0%, 30% { background: var(--seal-tint); }
   100% { background: var(--done); }
@@ -747,7 +804,19 @@ label.inline { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;
   .k-body, .k-foot { padding-left: 14px; padding-right: 14px; }
   .k-board, .k-net { margin-left: 14px; margin-right: 14px; }
   .k-board { margin-top: 12px; }
-  .k-board-face { padding: 14px 18px 16px; }
+  /* 카드가 떠도 탭을 가리지 않게 칠판 높이를 미리 잡아 둔다 */
+  .k-board-face { padding: 14px 18px 16px; min-height: 196px; }
+  .fun-card { gap: 8px; padding: 8px 14px; }
+  .fun-head { gap: 12px; padding-right: 34px; }
+  .fun-art { width: 46px; }
+  .fun-kicker, .fun-sub { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fun-main { font-size: 19px; }
+  .fun-act.fun-cups-row { width: min(270px, 100%); }
+  .fun-act.fun-spots { width: min(320px, 100%); }
+  .fun-act.fun-board { gap: 3px; }
+  .fun-slots > span:not(.fun-pal) { width: 32px; height: 32px; font-size: 14px; }
+  .fun-slots .fun-pal { width: 40px; }
+  .fun-board-cap { font-size: 14px; }
   .k-title { font-size: 20px; }
   .k-date, .k-clock { font-size: 26px; }
   .k-clock { margin-left: 12px; padding-left: 12px; }
@@ -822,6 +891,8 @@ label.inline { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;
   .fun-kicker, .fun-sub { font-size: 15.5px; }
   .fun-main { font-size: 26px; }
   .fun-main.long { font-size: 22px; }
+  .fun-act.fun-spots { width: min(420px, 100%); }
+  .fun-act.fun-cups-row { width: min(350px, 100%); }
   .fun-pick, .fun-hand { font-size: 23px; }
   .fun-vote, .fun-throw, .fun-gap { font-size: 20px; }
 }
@@ -867,6 +938,15 @@ label.inline { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;
   .fun-act:not(.fun-vs):not(.fun-timer):not(.fun-gifts) { grid-auto-flow: column; gap: 10px; }
   .fun-hand, .fun-throw { flex-direction: column; gap: 6px; padding: 10px 4px; font-size: 18px; min-height: calc(var(--tile) + 18px); }
   .fun-hand-e { font-size: 2em; }
+  /* 오른쪽 칠판은 폭이 좁으니 그릇을 세 개, 두 개로 나눠 놓는다 */
+  .fun-act.fun-spots { width: min(100%, 52vh); grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .fun-spot { grid-column: span 2; }
+  .fun-spot:nth-child(-n+3) { grid-row: 1; }
+  .fun-spot:nth-child(1) { grid-column: 1 / 3; } .fun-spot:nth-child(2) { grid-column: 3 / 5; } .fun-spot:nth-child(3) { grid-column: 5 / 7; }
+  .fun-spot:nth-child(4) { grid-row: 2; grid-column: 2 / 4; } .fun-spot:nth-child(5) { grid-row: 2; grid-column: 4 / 6; }
+  .fun-act.fun-cups-row { aspect-ratio: 3.5; }
+  .k-board-top { position: relative; }
+  .k-doodle { display: block; position: absolute; right: 0; bottom: 6px; width: min(32%, 112px); }
   .fun-act.fun-gifts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; }
 }
 /* 낮은 가로 화면(8인치 안팎) */
@@ -880,6 +960,8 @@ label.inline { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px;
   .k-tab[aria-selected=true] { height: 54px; }
   .k-cho { padding: 8px 10px; }
   .k-idle { padding: 12px; }
+  .k-doodle { width: 84px; bottom: 0; }
+  .k-mini-pals .pal-svg { width: 26px; }
   .k-fun-tag { padding: 6px 10px; font-size: 17px; }
   .k-fun-hint { font-size: 14px; }
   .k-cho-btn { height: 44px; }
