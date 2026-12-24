@@ -417,19 +417,20 @@ export function createFun(store, changed = () => {}) {
       const mainEl = h('p.fun-main', q.title);
       const subEl = h('p.fun-sub', '둘 중 하나만! 누르면 다른 분들의 선택이 보입니다.');
       const act = h('div.fun-act.fun-vs');
+      // 결과는 방금 누른 버튼 자리에 그대로 채워 보인다. pc가 null이면 아직 비율을 숨긴다.
+      const tiles = (me, pc) => act.replaceChildren(...[0, 1].map((i) => h('div.fun-vote', { class: i === me ? 'me' : '' },
+        pc ? h('span.fun-vote-fill', { style: { width: `${pc[i]}%` } }) : null,
+        h('span.fun-vote-name', `${i === me ? '✓ ' : ''}${q.opts[i]}`), pc ? h('strong', `${pc[i]}%`) : null)));
       const show = (me, again) => {
         const sum = n[0] + n[1];
         const open = sum >= VOTES_MIN;
         if (open) {
           const pc = percent(n);
           mainEl.textContent = pc[me] === 50 ? '정확히 반반! 팽팽합니다.' : pick(pc[me] > 50 ? W.BALANCE_SAY.many : W.BALANCE_SAY.few);
-          act.replaceChildren(...[0, 1].map((i) => h('div.fun-vote', { class: i === me ? 'me' : '' },
-            h('span.fun-vote-fill', { style: { width: `${pc[i]}%` } }),
-            h('span.fun-vote-name', `${i === me ? '✓ ' : ''}${q.opts[i]}`), h('strong', `${pc[i]}%`))));
-          act.className = 'fun-act fun-votes';
+          tiles(me, pc);
         } else {
           mainEl.textContent = `'${q.opts[me]}' 선택!`;
-          act.remove();
+          tiles(me, null);
         }
         subEl.textContent = `${again ? '오늘은 이미 고르셨어요. ' : ''}${open ? `${q.title} · 지금까지 ${sum}명` : `${VOTES_MIN - sum}명이 더 고르면 칠판에 결과가 나옵니다.`}`;
       };
@@ -457,11 +458,11 @@ export function createFun(store, changed = () => {}) {
     five(s, { id, date, hold }) {
       const p = id ? play(id) : {};
       const mainEl = h('p.fun-main', '정확히 5초에 멈춰 보세요!');
-      const subEl = h('p.fun-sub', '시작을 누르고, 5초가 됐다 싶을 때 멈춤을 누르세요. 숫자는 2초부터 가려집니다.');
-      const act = h('div.fun-act');
+      const subEl = h('p.fun-sub', '시작을 누르고 5초쯤에 멈춤! 숫자는 2초부터 가려집니다.');
+      const act = h('div.fun-act.fun-timer');
       const clock = h('span.fun-clock', '0.00');
       const btn = h('button.fun-go', { type: 'button' }, '시작');
-      act.append(btn);
+      act.append(clock, btn);
       // 오늘 1·2·3위 기록. 방금 낸 기록이 들어 있으면 테두리를 두른다.
       const topEl = h('p.fun-top');
       const showTop = (mine) => {
@@ -478,10 +479,10 @@ export function createFun(store, changed = () => {}) {
         clock.textContent = sec(cs);
         clock.classList.remove('hide');
         clock.classList.add('end');
-        btn.remove();
+        btn.replaceWith(h('span.fun-gap', h('strong', gap ? `${sec(gap)}초` : '딱 5초!'), gap ? (cs < 500 ? '빨랐어요' : '늦었어요') : '오차 없음'));
         const say = gap === 0 ? W.FIVE.perfect : gap <= 10 ? W.FIVE.great : gap <= 40 ? W.FIVE.good : cs < 500 ? W.FIVE.early : W.FIVE.late;
         mainEl.textContent = d.length > 1 ? `오늘 ${rank}등! ${pick(say)}` : pick(say);
-        const bits = [gap ? `5초보다 ${sec(gap)}초 ${cs < 500 ? '빨랐어요' : '늦었어요'}` : '오차 0.00초', `오늘 ${d.length}명 도전`];
+        const bits = [`오늘 ${d.length}명 도전`];
         if (id && p.fiveBest != null) bits.push(`내 최고 기록 ${sec(p.fiveBest)}초 차이`);
         subEl.textContent = (again ? '오늘은 이미 도전하셨어요. ' : '') + bits.join(' · ');
         showTop(cs);
@@ -489,7 +490,6 @@ export function createFun(store, changed = () => {}) {
         if (card && !again && gap <= 10) card.classList.add('fun-big');
       };
       if (p.five && p.five.date === date) {
-        act.prepend(clock);
         queueMicrotask(() => result(p.five.cs, true));
         return { art: '⏱️', mainEl, subEl, actions: act, ms: RESULT_MS };
       }
@@ -533,7 +533,6 @@ export function createFun(store, changed = () => {}) {
           t0 = performance.now();
           btn.textContent = '멈춤';
           btn.classList.add('run');
-          act.prepend(clock);
           mainEl.textContent = '속으로 세어 보세요…';
           subEl.textContent = '5초가 됐다 싶을 때 멈춤!';
           hold(FIVE_MAX + 3000);
@@ -561,8 +560,10 @@ export function createFun(store, changed = () => {}) {
         sub: grown.level >= grown.max ? `오늘 ${grown.count}숟갈 먹고 다 자랐어요. 함께 키워 주셔서 고맙습니다!`
           : `오늘 함께 먹인 밥 ${grown.count}숟갈 · ${grown.left}숟갈 더 먹으면 ${GIFTS[grown.level].n}${GIFTS[grown.level].o} 받아요`,
         big: !!gift,
-        actions: h('div.fun-act.fun-grow', h('div.rice-bar', h('span.rice-bar-fill', { style: { width: `${Math.round(grown.part * 100)}%` } })),
-          h('span', `선물 ${grown.level}/${grown.max}`)),
+        // 선물 8개를 칸으로: 받은 선물은 다 차고, 지금 모으는 선물은 먹은 만큼 찬다
+        actions: h('div.fun-act.fun-gifts', GIFTS.map((x, i) => h('div.fun-gift', { class: i < grown.level ? 'got' : '' },
+          h('div.rice-bar', h('span.rice-bar-fill', { style: { width: `${i < grown.level ? 100 : i === grown.level ? Math.round(grown.part * 100) : 0}%` } })),
+          h('span', x.n.replace('나비넥', '나비\u200b넥'))))), // 좁은 칸에서는 '나비' 뒤에서 줄을 바꾼다
       };
     },
 
@@ -607,11 +608,13 @@ export function createFun(store, changed = () => {}) {
             score = ` · 이번 달 ${p.rw}승`;
           }
           mainEl.textContent = pick(W.RPS[res]);
-          subEl.textContent = `${guest ? '손님' : '선생님'} ${hand.e} ${hand.n} · 밥알이 ${W.RPS_HANDS[bob].e} ${W.RPS_HANDS[bob].n}${score}`;
-          act.replaceChildren(h('span.fun-rps-bob', W.RPS_HANDS[bob].e));
+          subEl.textContent = `${{ win: '이겼습니다', draw: '비겼습니다', lose: '졌습니다' }[res]}${score}`;
+          act.className = 'fun-act fun-duel';
+          act.replaceChildren(...[[guest ? '손님' : '선생님', hand, res === 'win'], ['밥알이', W.RPS_HANDS[bob], res === 'lose']].map(([w, x, won]) => h('div.fun-throw', { class: won ? 'won' : '' },
+            h('span.fun-hand-e', x.e), h('span', `${w} ${x.n}`))));
           hold(AFTER_PLAY_MS);
         },
-      }, hand.e));
+      }, h('span.fun-hand-e', hand.e), hand.n));
       act.append(...hands);
       return { art: '🍚', mainEl, subEl, actions: act, ms: GAME_MS };
     },
@@ -654,13 +657,13 @@ export function createFun(store, changed = () => {}) {
     if (spec) {
       kind = 'milestone';
       spec.big = true;
-      spec.label = '🎉 축하합니다';
+      spec.label = '축하합니다';
     } else {
       kind = plan.theme === 'mix' ? pick(plan.kinds) : plan.theme;
       if (plan.kinds.length > 1 && Math.random() < SURPRISE) kind = pick(plan.kinds.filter((k) => k !== kind));
       if (only) kind = only;
       spec = makers[kind](s, { id, guest, date, settings, plan, st, grown, gift, hold });
-      spec.label = KINDS[kind].label;
+      spec.label = KINDS[kind].label.replace(/^\S+ /, ''); // 앞의 그림은 카드에 크게 있으므로 뺀다
     }
 
     const artEl = spec.artNode || h('span.fun-emoji', spec.art);
@@ -668,11 +671,11 @@ export function createFun(store, changed = () => {}) {
     if ([...mainEl.textContent].length > 24) mainEl.classList.add('long');
     const subEl = spec.subEl || (spec.sub ? h('p.fun-sub', spec.sub) : null);
     const el = h('div.fun-card', { class: `fun-${kind}${spec.big ? ' fun-big' : ''}` },
-      h('div.fun-art', artEl),
-      h('div.fun-text',
+      h('div.fun-head', h('div.fun-art', artEl), h('div.fun-text',
         h('p.fun-kicker', [who, gift && kind !== 'grow' ? `🍚 밥알이가 ${gift.n}${gift.o} 받았어요!` : null, spec.label, ctx && ctx.label].filter(Boolean).join(' · ')),
-        mainEl, subEl),
+        mainEl, subEl)),
       spec.actions || null,
+      h('button.fun-close', { type: 'button', 'aria-label': '닫기' }, '×'),
       spec.big ? dust() : null);
     return { el, ms: spec.ms || (spec.big ? BIG_MS : SHOW_MS) };
   }

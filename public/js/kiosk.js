@@ -10,6 +10,7 @@ import { riceSvg } from './rice.js';
 
 const CHO_THRESHOLD = 24; // 한 탭 인원이 이보다 많으면 초성 버튼을 보인다
 const EAT_WORDS = ['냠냠!', '한 숟갈 더!', '꿀꺽! 고마워요', '아이 맛있어!', '쑥쑥 크는 중!'];
+const MASCOT_ROOM = 130; // 명단 아래 빈칸이 이보다 낮으면 밥알이를 칠판에 세운다
 const PENDING_NOTICE_MS = 4000;
 const STAMP_MS = 1400; // 방금 기록한 칸에 도장이 찍히는 효과 길이
 const RETAP_MS = 900; // 같은 이름을 이 안에 또 누르면 두 번 눌린 것으로 보고 무시한다
@@ -86,6 +87,7 @@ export function renderKiosk(root, { store }) {
   const stampedAt = new Map(); // staffId → 이 태블릿에서 방금 기록한 시각(도장 효과)
   let lastTap = { id: null, at: 0 };
   let resetTimer = 0;
+  let moreTimer = 0;
   // 재미 요소(fun.js): 기록한 뒤 칠판 자리에 잠깐 뜨는 쪽지·놀이·기록
   const fun = createFun(store, () => draw()); // 투표·기록이 바뀌면 칠판 아래 표시를 새로 그린다
   let funTimer = 0;
@@ -103,43 +105,54 @@ export function renderKiosk(root, { store }) {
   const gridEl = h('div.k-grid');
   const blockEl = h('div.k-block', { hidden: true });
   const funTagEl = h('p.k-fun-tag', { hidden: true });
-  // 칠판을 덮는 카드 자리. 카드를 누르면 바로 닫힌다(가위바위보 버튼은 빼고).
-  const funEl = h('div.k-fun', { hidden: true, role: 'status', 'aria-live': 'polite', onclick: () => hideFun() });
+  const funHintEl = h('p.k-fun-hint', { hidden: true }, '이름을 누르면 여기에 나옵니다');
+  // 칠판의 놀이 자리에 뜨는 카드. 글만 있는 카드는 아무 데나, 버튼이 있는 놀이는 ×를 눌러야 닫힌다(버튼을 빗나가도 닫히지 않게).
+  const funEl = h('div.k-fun', {
+    hidden: true, role: 'status', 'aria-live': 'polite',
+    onclick: (e) => { if (e.target.closest('.fun-close') || !funEl.querySelector('.fun-act button')) hideFun(); },
+  });
   const mascot = riceMascot();
   const mascotEl = mascot.el;
-  // 명단이 길면 아래 밥알이가 화면 밖에 있으므로 칠판 가운데에도 작은 밥알이를 세운다
+  // 명단이 길어 아래에 밥알이가 설 빈칸이 없으면 칠판의 놀이 자리에 대신 세운다(.no-room)
   const miniFig = h('div.k-mini-fig');
   const miniCap = h('span');
-  const miniEl = h('div.k-mini', { 'aria-hidden': 'true', hidden: true }, miniFig, miniCap);
+  const miniEl = h('div.k-mini', { 'aria-hidden': 'true' }, miniFig, miniCap);
   let miniLevel = -1;
   function drawMini(g) {
-    miniEl.hidden = !g;
-    if (!g) return;
-    if (g.level !== miniLevel) { miniLevel = g.level; miniFig.innerHTML = riceSvg(g.level); }
+    const level = g ? g.level : 0;
+    if (level !== miniLevel) { miniLevel = level; miniFig.innerHTML = riceSvg(level); }
     miniFig.style.setProperty('--grow', growScale(g));
-    miniCap.textContent = `오늘 ${g.count}숟갈`;
+    miniCap.textContent = g ? `오늘 ${g.count}숟갈 먹었어요` : '맛있게 드세요!';
   }
   // 명단 아래 남은 빈칸의 높이를 재서 캐릭터 크기를 맞춘다
-  const roomObs = new ResizeObserver(([e]) => mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px'));
-  roomObs.observe(mascotEl);
-  // 머리: 교실 칠판처럼 왼쪽에 제목, 오른쪽에 날짜와 시각을 적는다. 아래에 분필 받침.
+  const roomObs = new ResizeObserver(([e]) => {
+    mascotEl.style.setProperty('--room', Math.round(e.contentRect.height) + 'px');
+    view.classList.toggle('no-room', e.contentRect.height < MASCOT_ROOM);
+  });
+  // 칠판: 제목, 날짜와 시각, 그 아래 놀이 자리(k-stage). 가로로 둔 태블릿에서는 오른쪽에, 세로로 두면 위에 선다(style.css).
+  // 놀이 자리는 크기가 정해져 있어 카드가 떠도 탭과 이름 칸이 밀리거나 가려지지 않는다.
   // 그 아래 구분 탭이 명부 종이 위쪽에 붙은 색인표처럼 달리고, 초성 버튼과 이름 칸은 종이 안에 있다.
+  // 이름이 아래로 더 있으면 종이 아래쪽에 알린다
+  const sheetEl = h('section.k-sheet', choEl, gridEl, blockEl);
+  const showMore = () => sheetEl.classList.toggle('more', gridEl.scrollHeight - gridEl.scrollTop - gridEl.clientHeight > 24);
+  gridEl.addEventListener('scroll', showMore, { passive: true });
+  const gridObs = new ResizeObserver(showMore);
+  const faceEl = h('div.k-board-face',
+    // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
+    h('div.k-board-top', titleEl, h('div.k-now', dateEl, clockEl)),
+    h('div.k-stage', funEl, h('div.k-idle', h('div.k-idle-text', funTagEl, funHintEl), miniEl)));
   const view = h('div.kiosk',
-    h('header.k-board',
-      h('div.k-board-face',
-        h('div.k-board-head', titleEl, funTagEl),
-        miniEl,
-        // 메뉴 버튼은 두지 않는다: 로그아웃 등은 주소 끝에 /admin을 붙인 화면에서 비밀번호를 넣고 한다
-        h('div.k-now', dateEl, clockEl),
-        funEl),
+    h('header.k-board', faceEl,
       h('div.k-ledge', { 'aria-hidden': 'true' }, h('span.k-chalk'))),
     netEl,
     h('main.k-body',
       tabsEl,
-      h('section.k-sheet', choEl, gridEl, blockEl),
+      sheetEl,
       mascotEl),
-    h('footer.k-foot', `이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 한 번 더 눌러 취소하세요. 확인·취소한 시각은 이름 아래에 남습니다.`));
+    h('footer.k-foot', `이름을 누르면 바로 기록됩니다. 잘못 눌렀으면 ${CANCEL_MINUTES}분 안에 이름을 한 번 더 눌러 취소하세요.`));
   root.append(view);
+  roomObs.observe(mascotEl);
+  gridObs.observe(gridEl);
   // 기록한 뒤 누가 화면을 만지면 처음 상태로 돌아가는 시간을 미룬다
   view.addEventListener('pointerdown', () => { if (resetTimer) scheduleReset(); });
 
@@ -212,6 +225,9 @@ export function renderKiosk(root, { store }) {
 
   // ── 그리기 ──
   function draw() {
+    // 칸 수만 바뀌고 종이 크기는 그대로일 때도 있어, 그린 뒤에 따로 잰다
+    clearTimeout(moreTimer);
+    moreTimer = setTimeout(showMore, 0);
     const title = settings.title || '교직원 급식';
     titleText.textContent = title;
     document.title = title;
@@ -222,6 +238,7 @@ export function renderKiosk(root, { store }) {
       funTagKey = tag;
       funTagEl.textContent = tag || '';
       funTagEl.hidden = !tag;
+      funHintEl.hidden = !tag;
       if (!tag) hideFun();
     }
     const grown = growth();
@@ -330,7 +347,7 @@ export function renderKiosk(root, { store }) {
     const fresh = age < STAMP_MS;
     const ahead = fresh ? { animationDelay: `-${age}ms` } : null;
     return h('button.k-name', {
-      class: [m ? 'done' : '', fresh ? 'fresh' : ''].filter(Boolean).join(' '),
+      class: [m ? 'done' : '', fresh ? 'fresh' : '', [...s.name].length > 3 ? 'long' : ''].filter(Boolean).join(' '),
       style: ahead,
       dataset: { id: s.id },
       'aria-label': [s.name, s.memo, said].filter(Boolean).join(' '),
@@ -421,7 +438,7 @@ export function renderKiosk(root, { store }) {
     funEl.replaceChildren(c.el);
     funEl.hidden = false;
     // 명단을 내려 칠판이 가려져 있으면 카드를 화면 맨 위에 붙여 띄운다
-    funEl.classList.toggle('pinned', funEl.parentElement.getBoundingClientRect().top < 0);
+    funEl.classList.toggle('pinned', faceEl.getBoundingClientRect().top < 0);
     holdFun(c.ms);
   }
   function holdFun(ms) {
@@ -456,6 +473,7 @@ export function renderKiosk(root, { store }) {
       if (document.querySelector('#modal-root .modal-wrap')) return; // 창을 보고 있으면 그대로 둔다
       if (cho !== null) { cho = null; draw(); }
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      gridEl.scrollTo({ top: 0, behavior: 'smooth' }); // 태블릿에서는 이름 칸만 따로 넘어간다
     }, IDLE_RESET_MS);
   }
 
@@ -493,6 +511,8 @@ export function renderKiosk(root, { store }) {
 
   return () => {
     roomObs.disconnect();
+    gridObs.disconnect();
+    clearTimeout(moreTimer);
     unsubStaff(); unsubSettings(); unsubMeals(); unsubCancels();
     clearInterval(timer);
     clearTimeout(resetTimer);
